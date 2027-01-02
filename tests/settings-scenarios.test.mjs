@@ -182,6 +182,13 @@ test('settings actions live in a sticky footer that mirrors save/refresh status'
   for (const banned of ['保存更改', '重新加载', 'easydev-actions']) {
     assert.ok(!hero.includes(banned), `hero must not contain ${banned}`)
   }
+  // Standing hero reminder: DSH subagent models must first be authorized on
+  // the official Plugins → 子智能体 page.
+  assert.match(hero, /className="easydev-subtitle easydev-hero-note"/u)
+  assert.match(hero, /DSH 子代理所用模型需先在官方「插件 → 子智能体」中开启「允许 Agent 为子智能体选择模型」并勾选授权/u)
+  assert.match(hero, /未勾选的模型在下拉框中不可选，派发时也会被拒绝/u)
+  assert.match(styles, /\.easydev-hero-note \{[^}]*state-warn-label/u)
+  assert.ok(bundle.includes('easydev-hero-note'), 'generated bundle must carry the hero reminder')
   // Error, invalid numeric drafts, model catalog failures and save notices all
   // feed the toolbar mirror (order matches the top banner precedence).
   const status = settings.slice(settings.indexOf('const toolbarStatus'), settings.indexOf('const renderRoleCard'))

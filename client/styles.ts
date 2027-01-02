@@ -59,6 +59,14 @@ export const EASYDEV_STYLES = `
   line-height: 1.5;
   color: var(--dsw-alias-label-secondary, #4b5563);
 }
+/* Standing prerequisite on the hero card: DSH subagent models must first be
+   checked on the official Plugins → 子智能体 page. Always visible (unlike the
+   state-driven warnings below), so it reuses the subtitle metrics in amber. */
+.easydev-hero-note {
+  margin-top: 6px;
+  color: var(--dsw-alias-state-warn-label, #92400e);
+  font-weight: 500;
+}
 .easydev-actions {
   display: flex;
   flex-wrap: wrap;

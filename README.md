@@ -1,6 +1,6 @@
 # EasyDev
 
-当前版本：`0.57.4`（DSH 插件包 `@local/easydev`；内置技能随包发布，不单独维护版本号）
+当前版本：`0.57.5`（DSH 插件包 `@local/easydev`；内置技能随包发布，不单独维护版本号）
 
 面向 DeepSeek Harness 的一站式 AI 工程开发套件：多角色分工协作、多模型分时省钱路由、运行期安全护栏与开箱即用的工程技能。
 
@@ -93,7 +93,7 @@ dsh plugin --profile desktop exec easydev-uninstall --apply
 
 ### 2. 配置角色模型（首次使用建议）
 
-打开 **DSH 插件页 → EasyDev 详情 → 模型与运行配置**，保存后立即对后续派发生效（保存配置不重启插件，也不需要重启 DSH；只有插件版本更新才必须重启 DSH）。5 个委派角色对应 **7 个模型档位**——`delegate_review` 按 `stage` 再分 `designReview` / `review` / `standaloneReview` 三档，每档独立指定 Provider 与模型：
+打开 **DSH 插件页 → EasyDev 详情 → 模型与运行配置**，保存后立即对后续派发生效（保存配置不重启插件，也不需要重启 DSH；只有插件版本更新才必须重启 DSH）。设置卡顶部「模型与运行配置」副标题下方常驻提醒：DSH 子代理所用模型需先在官方「插件 → 子智能体」中开启「允许 Agent 为子智能体选择模型」并勾选授权，未勾选的模型在下拉框中不可选、派发时也会被拒绝（`inherit` 与 `agy` 不受此限制）。5 个委派角色对应 **7 个模型档位**——`delegate_review` 按 `stage` 再分 `designReview` / `review` / `standaloneReview` 三档，每档独立指定 Provider 与模型：
 
 ![EasyDev 角色模型路由：主代理派发给 7 个角色档位，默认全部 inherit 跟随主代理；每个角色都可改配为 inherit / auto / agy / DSH 供应商模型](docs/role-models.svg)
 

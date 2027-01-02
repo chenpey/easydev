@@ -61,6 +61,13 @@ test('settings page: load, edit, save via real Settings RPC, and persist across 
       await designRounds.waitFor()
       assert.equal(await designRounds.inputValue(), '2')
 
+      // The hero card carries a standing prerequisite for DSH subagent models.
+      const heroText = await page.locator('.easydev-hero').innerText()
+      assert.ok(
+        heroText.includes('DSH 子代理所用模型需先在官方「插件 → 子智能体」中开启「允许 Agent 为子智能体选择模型」并勾选授权'),
+        'the hero card must remind users to authorize DSH subagent models in the official settings',
+      )
+
       await designRounds.fill('4')
       const saveBtn = page.getByRole('button', { name: '保存更改' })
       await saveBtn.click()

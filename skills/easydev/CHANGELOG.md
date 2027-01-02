@@ -2,6 +2,17 @@
 
 版本变更记录。最近一次更新见 [README](README.md)。
 
+## 0.57.5 更新说明（2027-01-02）
+
+按小版本（修订）升级：`@local/easydev` 0.57.4→0.57.5。设置页「模型与运行配置」hero 卡副标题下方新增常驻提醒：DSH 子代理所用模型需先在官方「插件 → 子智能体」中开启「允许 Agent 为子智能体选择模型」并勾选授权；纯前端文案与样式改动，无运行时逻辑、配置 schema、RPC 或工具变更，不新增依赖。
+
+- **设置页文案（`client/RoleModelSettings.tsx`、`client/styles.ts`、重建 `client/bundle.js`）**：hero 卡（`.easydev-hero`）内新增 `<p className="easydev-subtitle easydev-hero-note">`：「提示：DSH 子代理所用模型需先在官方「插件 → 子智能体」中开启「允许 Agent 为子智能体选择模型」并勾选授权；未勾选的模型在下拉框中不可选，派发时也会被拒绝。inherit 与 agy 不受此限制。」样式复用 `.easydev-subtitle` 的排版尺寸，仅以 `.easydev-hero-note` 叠加 `state-warn-label` 警示色与 `font-weight: 500`。与 `SettingsStatusBanners` 中按 `dshSelectionEnabled` / `dshAuthorizedCount` 触发的既有条件告警并存，条件与文案均未改动。
+- **测试**：`tests/settings-scenarios.test.mjs` 的 hero 用例新增常驻提醒类名、关键词、警示色样式与 bundle 断言；`tests/browser/ui.test.mjs` 设置页加载用例新增 hero 可见文案断言。
+- **文档 / 版本**：`README.md`（版本 `0.57.5` 与「配置角色模型」说明）、`SpecDesign.md`（版本 `v0.57.5` 与 §6.2 设置卡布局常驻提醒）同步；`package.json`、`package-lock.json`（顶层与 `packages[""]`）0.57.4→0.57.5。
+- **验证（执行目录 `/Users/chenpey/workspace/easydev`）**：`npm test` 退出码 0、**793/793**；`npm run check:client` 退出码 0（`client/bundle.js matches client/index.tsx`）；`node scripts/compose-rules.mjs --check` 退出码 0；`python3 skills/easydev/tests/test_ledger.py` 退出码 0、**8/8**；`npm run test:browser` 退出码 0、**28/28**。
+- **独立审查**：纯前端文案 + 纯样式微调（不改区域归属、条件渲染与逻辑），按 `AGENTS.md` §1 纯文案豁免独立审查，主代理自查 + 浏览器回归验证。
+- **未验证项**：本机安装副本（`~/.dsh/profiles/desktop`）需 `easydev-sync` 或重启 DSH 后才生效新 bundle。
+
 ## 0.57.4 更新说明（2027-01-02）
 
 按小版本（修订）升级：`@local/easydev` 0.57.3→0.57.4。设置页「核心场景自动压缩阈值」区块顶部说明补充「Agy 角色的上下文压缩由 agy 宿主自己管理」；无运行时逻辑、配置 schema、RPC 或工具变更，不新增依赖。

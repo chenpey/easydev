@@ -808,6 +808,9 @@ export function RoleModelSettings({ rpc }: { rpc: HostSettingsRpcClient }) {
           <p className="easydev-subtitle">
             按设计、开发、专项审查三个场景指定 Provider 与模型：设计/开发各自带一个对应的审查模型。保存后立即应用到当前 Host，不撤除正在运行的子代理限制。
           </p>
+          <p className="easydev-subtitle easydev-hero-note">
+            提示：DSH 子代理所用模型需先在官方「插件 → 子智能体」中开启「允许 Agent 为子智能体选择模型」并勾选授权；未勾选的模型在下拉框中不可选，派发时也会被拒绝。inherit 与 agy 不受此限制。
+          </p>
         </div>
       </div>
 

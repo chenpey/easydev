@@ -2252,7 +2252,7 @@ window.__ModuleLoader__.load({
           onUpdateNumericDraft: updateNumericDraft
         }
       );
-      return /* @__PURE__ */ import_react5.default.createElement("div", { className: "easydev-page" }, /* @__PURE__ */ import_react5.default.createElement(UpdateBanner, { update, upToDate, updating, error: updateError, onUpdate: handleUpdate }), /* @__PURE__ */ import_react5.default.createElement("div", { className: "easydev-hero" }, /* @__PURE__ */ import_react5.default.createElement("div", { className: "easydev-hero-main" }, /* @__PURE__ */ import_react5.default.createElement("h4", { className: "easydev-title" }, "模型与运行配置"), /* @__PURE__ */ import_react5.default.createElement("p", { className: "easydev-subtitle" }, "按设计、开发、专项审查三个场景指定 Provider 与模型：设计/开发各自带一个对应的审查模型。保存后立即应用到当前 Host，不撤除正在运行的子代理限制。"))), /* @__PURE__ */ import_react5.default.createElement(
+      return /* @__PURE__ */ import_react5.default.createElement("div", { className: "easydev-page" }, /* @__PURE__ */ import_react5.default.createElement(UpdateBanner, { update, upToDate, updating, error: updateError, onUpdate: handleUpdate }), /* @__PURE__ */ import_react5.default.createElement("div", { className: "easydev-hero" }, /* @__PURE__ */ import_react5.default.createElement("div", { className: "easydev-hero-main" }, /* @__PURE__ */ import_react5.default.createElement("h4", { className: "easydev-title" }, "模型与运行配置"), /* @__PURE__ */ import_react5.default.createElement("p", { className: "easydev-subtitle" }, "按设计、开发、专项审查三个场景指定 Provider 与模型：设计/开发各自带一个对应的审查模型。保存后立即应用到当前 Host，不撤除正在运行的子代理限制。"), /* @__PURE__ */ import_react5.default.createElement("p", { className: "easydev-subtitle easydev-hero-note" }, "提示：DSH 子代理所用模型需先在官方「插件 → 子智能体」中开启「允许 Agent 为子智能体选择模型」并勾选授权；未勾选的模型在下拉框中不可选，派发时也会被拒绝。inherit 与 agy 不受此限制。"))), /* @__PURE__ */ import_react5.default.createElement(
         SettingsStatusBanners,
         {
           error,
@@ -2862,6 +2862,14 @@ window.__ModuleLoader__.load({
       font-size: 12px;
       line-height: 1.5;
       color: var(--dsw-alias-label-secondary, #4b5563);
+    }
+    /* Standing prerequisite on the hero card: DSH subagent models must first be
+       checked on the official Plugins → 子智能体 page. Always visible (unlike the
+       state-driven warnings below), so it reuses the subtitle metrics in amber. */
+    .easydev-hero-note {
+      margin-top: 6px;
+      color: var(--dsw-alias-state-warn-label, #92400e);
+      font-weight: 500;
     }
     .easydev-actions {
       display: flex;
