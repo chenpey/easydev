@@ -2293,7 +2293,7 @@ test('client compaction: draft keys, snapshot, equivalent drafts, direct-model r
   assert.ok(!section.includes('easydev-compaction-shared'), 'the shared-model fold styles must stay removed')
   assert.ok(!section.includes('Antigravity (agy)'), 'the aux-only agy note must stay removed')
   assert.match(section, /缺少窗口信息或窗口 ≤ 64K，沿用预设默认 68%/u)
-  assert.match(section, /按模型（provider\/model）全局生效，所有使用该模型的角色与主会话共用同一阈值；保存后对新会话生效，进行中的会话保持旧阈值。/u)
+  assert.match(section, /按模型（provider\/model）全局生效，所有使用该模型的角色与主会话共用同一阈值；保存后对新会话生效，进行中的会话保持旧阈值。Agy 角色的上下文压缩由 agy 宿主自己管理。/u)
   assert.match(section, /恢复推荐/u)
   // Read-only rows keep a removal entry and explain why the value is inactive.
   assert.match(section, /移除覆盖/u)

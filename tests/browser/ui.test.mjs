@@ -94,6 +94,7 @@ test('settings page: per-model compaction thresholds recommend from the window, 
       assert.equal(await flash1m.inputValue(), '40')
       assert.equal(await kimi105m.inputValue(), '38')
       const coreText = await core.innerText()
+      assert.ok(coreText.includes('Agy 角色的上下文压缩由 agy 宿主自己管理'), 'the compaction note must state agy manages its own context compaction')
       assert.ok(coreText.includes('推荐 68%'), '200K model keeps the 68% fallback recommendation')
       assert.ok(coreText.includes('推荐 40%'), '1M model recommends 40%')
       assert.ok(coreText.includes('推荐 38%'), '1.05M model recommends 38%')

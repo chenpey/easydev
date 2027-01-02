@@ -2,7 +2,16 @@
 
 版本变更记录。最近一次更新见 [README](README.md)。
 
-## 0.57.3 更新说明（2027-01-02）
+## 0.57.4 更新说明（2027-01-02）
+
+按小版本（修订）升级：`@local/easydev` 0.57.3→0.57.4。设置页「核心场景自动压缩阈值」区块顶部说明补充「Agy 角色的上下文压缩由 agy 宿主自己管理」；无运行时逻辑、配置 schema、RPC 或工具变更，不新增依赖。
+
+- **设置页文案（`client/CompactionSection.tsx`、重建 `client/bundle.js`）**：`SCOPE_NOTE` 末尾追加「Agy 角色的上下文压缩由 agy 宿主自己管理。」，与角色卡片底部只读透显「自动压缩：由 agy 宿主管理」口径一致；阈值表行、推荐/覆盖/保存/物化逻辑均不变。
+- **测试**：`tests/client-contract.test.mjs` 同步 `SCOPE_NOTE` 完整文案断言（含新增句）；`tests/browser/ui.test.mjs` 在压缩阈值用例中新增页面可见文案断言。
+- **文档 / 版本**：`README.md`、`SpecDesign.md` 同步该说明与版本 `0.57.4` / `v0.57.4`；`package.json`、`package-lock.json`（顶层与 `packages[""]`）0.57.3→0.57.4。
+- **验证（执行目录 `/Users/chenpey/workspace/easydev`）**：`npm test` 退出码 0、**793/793**；`npm run check:client` 退出码 0（`client/bundle.js matches client/index.tsx`）；`node scripts/compose-rules.mjs --check` 退出码 0；`python3 skills/easydev/tests/test_ledger.py` 退出码 0、**8/8**；`npm run test:browser` 退出码 0、**28/28**。
+- **独立审查**：纯前端文案改动（不改区域归属、条件渲染与逻辑），按 `AGENTS.md` §1 纯文案豁免独立审查，主代理自查 + 浏览器回归验证。
+- **未验证项**：本机安装副本（`~/.dsh/profiles/desktop`）需 `easydev-sync` 或重启 DSH 后才生效新 bundle。
 
 按小版本（修订）升级：`@local/easydev` 0.57.2→0.57.3。修复设置页编辑路由规则文本时静默丢弃条目级 `stallTimeoutSec` 的配置丢失缺陷；对齐规则/文档/提示词与 Host 实现口径；按单向分层约束合并 4 组常量并清理 3 处死导出。无新增依赖、无配置迁移、不改 `delegate_review` 缺省路由语义。
 

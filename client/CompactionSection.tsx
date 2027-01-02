@@ -24,7 +24,7 @@ import {
 import { compactionDraftKey } from './numeric-drafts.js'
 import type { CompactionRow } from './dsh-model-helpers.ts'
 
-const SCOPE_NOTE = '按模型（provider/model）全局生效，所有使用该模型的角色与主会话共用同一阈值；保存后对新会话生效，进行中的会话保持旧阈值。'
+const SCOPE_NOTE = '按模型（provider/model）全局生效，所有使用该模型的角色与主会话共用同一阈值；保存后对新会话生效，进行中的会话保持旧阈值。Agy 角色的上下文压缩由 agy 宿主自己管理。'
 const NO_WINDOW_NOTE = '缺少窗口信息或窗口 ≤ 64K，沿用预设默认 68%'
 const INACTIVE_OVERRIDE_NOTE = '已保存的自定义值未生效'
 const OUT_OF_CATALOG_NOTE = '不在当前模型目录（恢复上线后按此阈值生效）'
