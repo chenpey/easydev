@@ -441,10 +441,17 @@ window.__ModuleLoader__.load({
                 push(`${label} 的 totalTimeoutSec 必须是 30..7200 的整数`);
               }
             }
+            if (item.stallTimeoutSec !== void 0) {
+              const stallTimeout = item.stallTimeoutSec;
+              if (!Number.isInteger(stallTimeout) || stallTimeout !== 0 && (stallTimeout < 30 || stallTimeout > 7200)) {
+                push(`${label} 的 stallTimeoutSec 必须是 0 或 30..7200 的整数`);
+              }
+            }
           } else {
             if (model === "") push(`${label} 的 model 不能为空`);
             else if (!SAFE_MODEL_RE.test(model)) push(`${label} 的 model 不能含空白或控制字符`);
             if (item.totalTimeoutSec !== void 0) push(`${label} 不是 agy 条目，不能设置 totalTimeoutSec`);
+            if (item.stallTimeoutSec !== void 0) push(`${label} 不是 agy 条目，不能设置 stallTimeoutSec`);
           }
           if (item.reasoningEffort !== void 0) {
             const effort = String(item.reasoningEffort);
@@ -839,6 +846,63 @@ window.__ModuleLoader__.load({
     function setOwn(target, key, value) {
       Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
     }
+    function visibleRouteKey(entry) {
+      const days = Array.isArray(entry.days) && entry.days.length > 0 ? [...new Set(entry.days)].sort((a, b) => a - b) : [];
+      const windows = Array.isArray(entry.windows) && entry.windows.length > 0 ? entry.windows.map((window) => [window[0], window[1]]) : [];
+      const totalTimeoutSec = Number.isInteger(entry.totalTimeoutSec) ? entry.totalTimeoutSec : 1200;
+      return JSON.stringify([entry.provider, entry.model, days, windows, totalTimeoutSec]);
+    }
+    function pushIndex(map, key, index) {
+      const queue = map.get(key);
+      if (queue) queue.push(index);
+      else map.set(key, [index]);
+    }
+    function takeIndex(map, key, consumed) {
+      const queue = map.get(key);
+      if (!queue) return void 0;
+      while (queue.length > 0) {
+        const index = queue.shift();
+        if (!consumed[index]) {
+          consumed[index] = true;
+          return index;
+        }
+      }
+      return void 0;
+    }
+    function preserveEntryStallTimeouts(entries, previousEntries) {
+      const nextList = Array.isArray(entries) ? entries : [];
+      const prevList = Array.isArray(previousEntries) ? previousEntries : [];
+      const exactBuckets = /* @__PURE__ */ new Map();
+      const modelBuckets = /* @__PURE__ */ new Map();
+      prevList.forEach((prev, index) => {
+        if (!prev || typeof prev !== "object" || prev.provider !== "agy") return;
+        pushIndex(exactBuckets, visibleRouteKey(prev), index);
+        pushIndex(modelBuckets, JSON.stringify([prev.provider, prev.model]), index);
+      });
+      const consumed = new Array(prevList.length).fill(false);
+      const matched = new Array(nextList.length);
+      nextList.forEach((entry, index) => {
+        if (!entry || typeof entry !== "object" || entry.provider !== "agy") return;
+        matched[index] = takeIndex(exactBuckets, visibleRouteKey(entry), consumed);
+      });
+      nextList.forEach((entry, index) => {
+        if (!entry || typeof entry !== "object" || entry.provider !== "agy" || matched[index] !== void 0) return;
+        matched[index] = takeIndex(modelBuckets, JSON.stringify([entry.provider, entry.model]), consumed);
+      });
+      return nextList.map((entry, index) => {
+        if (!entry || typeof entry !== "object") return entry;
+        const prevIndex = matched[index];
+        const prev = prevIndex === void 0 ? void 0 : prevList[prevIndex];
+        if (entry.provider !== "agy" || entry.stallTimeoutSec !== void 0 || !prev || !Object.hasOwn(prev, "stallTimeoutSec") || prev.stallTimeoutSec === void 0) {
+          return { ...entry };
+        }
+        const { days, windows, ...head } = entry;
+        const next = { ...head, stallTimeoutSec: prev.stallTimeoutSec };
+        if (days !== void 0) next.days = days;
+        if (windows !== void 0) next.windows = windows;
+        return next;
+      });
+    }
     function applyStagedPicks(models, drafts, picks) {
       const safeModels = models && typeof models === "object" && !Array.isArray(models) ? models : {};
       const nextDrafts = { ...drafts ?? {} };
@@ -854,7 +918,8 @@ window.__ModuleLoader__.load({
         const parsed = parseRoutingText(merged);
         if (parsed.errors.length > 0) continue;
         setOwn(nextDrafts, name2, merged);
-        const nextRoute = { ...safeModels[name2], entries: parsed.entries };
+        const entries = preserveEntryStallTimeouts(parsed.entries, safeModels[name2]?.entries);
+        const nextRoute = { ...safeModels[name2], entries };
         if (hasRoutingComments(merged)) nextRoute.ruleText = merged;
         else delete nextRoute.ruleText;
         setOwn(nextModels, name2, nextRoute);
@@ -2028,7 +2093,8 @@ window.__ModuleLoader__.load({
           if (!prev) return prev;
           const models2 = prev.models && typeof prev.models === "object" && !Array.isArray(prev.models) ? prev.models : {};
           if (!Object.hasOwn(models2, name2)) return prev;
-          const nextRoute = { ...models2[name2], entries: parsed.entries };
+          const entries = preserveEntryStallTimeouts(parsed.entries, models2[name2]?.entries);
+          const nextRoute = { ...models2[name2], entries };
           if (hasRoutingComments(normalizedText)) nextRoute.ruleText = normalizedText;
           else delete nextRoute.ruleText;
           return { ...prev, models: { ...models2, [name2]: nextRoute } };
@@ -2142,7 +2208,14 @@ window.__ModuleLoader__.load({
       const routingDraftDirty = Object.entries(routingDrafts).some(([name2, text]) => {
         if (!Object.hasOwn(configModels, name2)) return false;
         const parsed = parseRoutingText(text);
-        return parsed.errors.length > 0 || JSON.stringify(parsed.entries) !== JSON.stringify(configModels[name2]?.entries ?? []);
+        if (parsed.errors.length > 0) return true;
+        const committed = Array.isArray(configModels[name2]?.entries) ? configModels[name2].entries : [];
+        const stripStallTimeout = (items) => items.map((item) => {
+          if (!item || typeof item !== "object" || !Object.hasOwn(item, "stallTimeoutSec")) return item;
+          const { stallTimeoutSec: _stall, ...rest } = item;
+          return rest;
+        });
+        return JSON.stringify(stripStallTimeout(parsed.entries)) !== JSON.stringify(stripStallTimeout(committed));
       });
       const invalidNumericKeys = config ? listInvalidNumericDrafts(numericDrafts, config) : [];
       const saveDisabled = loading || saving || !config || !(dirty || stagedPickDirty) || invalidNumericKeys.length > 0 || routingDraftErrors2.length > 0;

@@ -59,6 +59,7 @@ import {
   applyStagedPicks,
   hasRoutingComments,
   parseRoutingText,
+  preserveEntryStallTimeouts,
   routingDraftErrors as collectRoutingDraftErrors,
 } from './routing-text.ts'
 import { RoleCard } from './RoleCard.tsx'
@@ -573,7 +574,8 @@ export function RoleModelSettings({ rpc }: { rpc: HostSettingsRpcClient }) {
       if (!prev) return prev
       const models = prev.models && typeof prev.models === 'object' && !Array.isArray(prev.models) ? prev.models : {}
       if (!Object.hasOwn(models, name)) return prev
-      const nextRoute: Record<string, any> = { ...models[name], entries: parsed.entries }
+      const entries = preserveEntryStallTimeouts(parsed.entries, models[name]?.entries)
+      const nextRoute: Record<string, any> = { ...models[name], entries }
       if (hasRoutingComments(normalizedText)) nextRoute.ruleText = normalizedText
       else delete nextRoute.ruleText
       return { ...prev, models: { ...models, [name]: nextRoute } }
@@ -727,8 +729,14 @@ export function RoleModelSettings({ rpc }: { rpc: HostSettingsRpcClient }) {
   const routingDraftDirty = Object.entries(routingDrafts).some(([name, text]) => {
     if (!Object.hasOwn(configModels, name)) return false
     const parsed = parseRoutingText(text)
-    return parsed.errors.length > 0
-      || JSON.stringify(parsed.entries) !== JSON.stringify(configModels[name]?.entries ?? [])
+    if (parsed.errors.length > 0) return true
+    const committed = Array.isArray(configModels[name]?.entries) ? configModels[name].entries : []
+    const stripStallTimeout = (items: any[]) => items.map(item => {
+      if (!item || typeof item !== 'object' || !Object.hasOwn(item, 'stallTimeoutSec')) return item
+      const { stallTimeoutSec: _stall, ...rest } = item
+      return rest
+    })
+    return JSON.stringify(stripStallTimeout(parsed.entries)) !== JSON.stringify(stripStallTimeout(committed))
   })
   const invalidNumericKeys = config ? listInvalidNumericDrafts(numericDrafts, config) : []
   const saveDisabled = loading || saving || !config || !(dirty || stagedPickDirty) || invalidNumericKeys.length > 0 || routingDraftErrors.length > 0

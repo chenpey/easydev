@@ -31,7 +31,6 @@ export const MAX_TODO_ITEMS = 50
 export const MAX_TODO_DEPENDS_ON = TODO_DEPENDS_ON_MAX_ITEMS
 export const MAX_TODO_TITLE_CHARS = 240
 export const MAX_TODO_NOTE_CHARS = 500
-export const DECISION_SOURCES = Object.freeze(['user', 'parent', 'default'])
 export const MAX_DECISION_SUMMARY_CHARS = 500
 export const DEFAULT_STALE_THRESHOLD_MS = 10 * 60 * 1000
 /** Roles whose normal settlement may auto-complete the bound todo item; `review` is never auto-done. */

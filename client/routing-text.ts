@@ -221,6 +221,92 @@ function setOwn(target: Record<string, any>, key: string, value: any): void {
   Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true })
 }
 
+function visibleRouteKey(entry: RouteEntryConfig): string {
+  const days = Array.isArray(entry.days) && entry.days.length > 0
+    ? [...new Set(entry.days)].sort((a, b) => a - b)
+    : []
+  const windows = Array.isArray(entry.windows) && entry.windows.length > 0
+    ? entry.windows.map(window => [window[0], window[1]])
+    : []
+  const totalTimeoutSec = Number.isInteger(entry.totalTimeoutSec) ? entry.totalTimeoutSec : 1200
+  return JSON.stringify([entry.provider, entry.model, days, windows, totalTimeoutSec])
+}
+
+function pushIndex(map: Map<string, number[]>, key: string, index: number): void {
+  const queue = map.get(key)
+  if (queue) queue.push(index)
+  else map.set(key, [index])
+}
+
+function takeIndex(map: Map<string, number[]>, key: string, consumed: boolean[]): number | undefined {
+  const queue = map.get(key)
+  if (!queue) return undefined
+  while (queue.length > 0) {
+    const index = queue.shift() as number
+    if (!consumed[index]) {
+      consumed[index] = true
+      return index
+    }
+  }
+  return undefined
+}
+
+/**
+ * Carry Host-legal per-entry `stallTimeoutSec` values across rule-text
+ * write-backs (the rule text grammar has no slot for that field). Pure: inputs
+ * are never mutated, and missing/non-array inputs default to empty lists.
+ *
+ * Matches old `agy` entries 1-to-1 FIFO (order-independent):
+ *   1. Exact normalized visible route key (provider, model, days, windows,
+ *      effective totalTimeoutSec defaulting to 1200); entries without the field
+ *      still consume their match so deleted siblings never leak values.
+ *   2. Remaining unmatched `agy` entries fall back to `(provider, model)`.
+ * Non-`agy` entries never inherit `stallTimeoutSec`.
+ */
+export function preserveEntryStallTimeouts(
+  entries: RouteEntryConfig[],
+  previousEntries?: RouteEntryConfig[],
+): RouteEntryConfig[] {
+  const nextList = Array.isArray(entries) ? entries : []
+  const prevList = Array.isArray(previousEntries) ? previousEntries : []
+  const exactBuckets = new Map<string, number[]>()
+  const modelBuckets = new Map<string, number[]>()
+  prevList.forEach((prev, index) => {
+    if (!prev || typeof prev !== 'object' || prev.provider !== 'agy') return
+    pushIndex(exactBuckets, visibleRouteKey(prev), index)
+    pushIndex(modelBuckets, JSON.stringify([prev.provider, prev.model]), index)
+  })
+  const consumed = new Array<boolean>(prevList.length).fill(false)
+  const matched = new Array<number | undefined>(nextList.length)
+  nextList.forEach((entry, index) => {
+    if (!entry || typeof entry !== 'object' || entry.provider !== 'agy') return
+    matched[index] = takeIndex(exactBuckets, visibleRouteKey(entry), consumed)
+  })
+  nextList.forEach((entry, index) => {
+    if (!entry || typeof entry !== 'object' || entry.provider !== 'agy' || matched[index] !== undefined) return
+    matched[index] = takeIndex(modelBuckets, JSON.stringify([entry.provider, entry.model]), consumed)
+  })
+  return nextList.map((entry, index) => {
+    if (!entry || typeof entry !== 'object') return entry
+    const prevIndex = matched[index]
+    const prev = prevIndex === undefined ? undefined : prevList[prevIndex]
+    if (
+      entry.provider !== 'agy'
+      || entry.stallTimeoutSec !== undefined
+      || !prev
+      || !Object.hasOwn(prev, 'stallTimeoutSec')
+      || prev.stallTimeoutSec === undefined
+    ) {
+      return { ...entry }
+    }
+    const { days, windows, ...head } = entry
+    const next: RouteEntryConfig = { ...head, stallTimeoutSec: prev.stallTimeoutSec }
+    if (days !== undefined) next.days = days
+    if (windows !== undefined) next.windows = windows
+    return next
+  })
+}
+
 export interface StagedPickMerge {
   /** Rule drafts with every applied pick merged in (other drafts untouched). */
   drafts: Record<string, string>
@@ -264,7 +350,8 @@ export function applyStagedPicks(
     const parsed = parseRoutingText(merged)
     if (parsed.errors.length > 0) continue
     setOwn(nextDrafts, name, merged)
-    const nextRoute: Record<string, any> = { ...safeModels[name], entries: parsed.entries }
+    const entries = preserveEntryStallTimeouts(parsed.entries, safeModels[name]?.entries)
+    const nextRoute: Record<string, any> = { ...safeModels[name], entries }
     if (hasRoutingComments(merged)) nextRoute.ruleText = merged
     else delete nextRoute.ruleText
     setOwn(nextModels, name, nextRoute)

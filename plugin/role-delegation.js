@@ -4,7 +4,7 @@
  *
  * Three layers, deliberately separated:
  *  - `plugin/lib/delegation-boundary.js` — stateless boundary: role tables,
- *    argument validation, tool result envelopes and the 8 tool definitions;
+ *    argument validation, tool result envelopes and the 9 tool definitions;
  *  - `plugin/lib/dsh-subagent-provider.js` — DSH native subagent provider
  *    (`agent/created` truth table, `subagents.startActivation` dispatch);
  *  - `plugin/lib/agy/subagent-provider.js` — agy provider facade over the
@@ -38,7 +38,7 @@ import { buildRoutingSummary, isFailoverError, resolveRouting } from './lib/mode
 import { createRouteBreaker } from './lib/route-breaker.js'
 import { createAgySubagentProvider, registerAgyFeed } from './lib/agy/index.js'
 import { registerTodoFeed } from './lib/todo-feeds.js'
-import { createDshSubagentProvider, RECOVERABLE_DSH_FAILURE_KINDS } from './lib/dsh-subagent-provider.js'
+import { createDshSubagentProvider, NON_RECOVERABLE_DSH_STOP_REASONS, RECOVERABLE_DSH_FAILURE_KINDS } from './lib/dsh-subagent-provider.js'
 import { parseDshDesignVerdict } from './lib/role-prompt.js'
 import { createTodoManager, TODO_ID_REQUIRED_ROLES } from './lib/todo-manager.js'
 import {
@@ -211,9 +211,6 @@ export function createRoleDelegation(ctx, internals = {}) {
     return svc
   }
 
-  // User/control stopReasons must never trip the model circuit breaker.
-  const NON_BREAKER_DSH_STOP_REASONS = new Set(['aborted', 'interrupted', 'canceled', 'cancelled', 'user', 'max_turns', 'max_tokens'])
-
   const onDshSettled = ({ provider, model, status, stopReason, errorCode, errorMessage, retryAfterMs = null }) => {
     if (!provider || provider === 'inherit' || provider === 'auto') return
     const binding = { provider, model: model ?? '' }
@@ -223,7 +220,8 @@ export function createRoleDelegation(ctx, internals = {}) {
     }
     if (status !== 'failed') return
     const normalizedStop = typeof stopReason === 'string' ? stopReason.trim().toLowerCase() : ''
-    if (normalizedStop && NON_BREAKER_DSH_STOP_REASONS.has(normalizedStop)) return
+    // User/control stopReasons must never trip the model circuit breaker.
+    if (normalizedStop && NON_RECOVERABLE_DSH_STOP_REASONS.has(normalizedStop)) return
     const envelope = {
       code: errorCode || stopReason || 'DSH_RUNTIME_ERROR',
       message: errorMessage || '',
@@ -1891,7 +1889,7 @@ export function apply(ctx) {
   const disposeUnifiedControlContent = ctx.on('tools/post-execute', createUnifiedControlContentMiddleware({ delegation }))
   if (typeof disposeUnifiedControlContent === 'function') disposers.push(disposeUnifiedControlContent)
 
-  // Register the 8 tools: 5 role delegation tools + easydev_get_config + easydev_git_read + easydev_todo
+  // Register the 9 tools: 5 role delegation tools + easydev_get_config + easydev_git_read + easydev_measure + easydev_todo
   if (tools && typeof tools.register === 'function') {
     for (const definition of buildDelegationTools(delegation)) {
       disposers.push(tools.register(definition))

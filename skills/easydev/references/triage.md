@@ -43,7 +43,7 @@
 > **按需加载**：`normal` 开局仅读本页与 [roles.md](roles.md)（核配置，遇路由/异常补读 [environment.md](environment.md)）；命中时再补读 `engineering.md`/`parallel.md`/`agy.md`/`workspace.md`；免整份预载 `review-bar.md`/`review.md`。
 
 1. 上下文记目标、[基线](workspace.md#基线与敏感快照)、影响依据、尝试与审查数（不建账本；压缩或跨轮交接须保留尝试数与已用审次以备升 `full`）。`W≥2` 按 [parallel.md](parallel.md#并行执行) 并发写，否则单写；`normal` 未过内部设计审的计划/局部设计不传 `specRef`（放 brief 正文，详见 [design.md#收敛与施工闸](design.md#收敛与施工闸)），`writeSet` 按需传。
-2. 派独立实例按 [review-bar](review-bar.md#审查角色) 审完整 diff、调用方、测试与验收（`M≥2`/`F≥6` 分片并发审，同快照 1 次；仅因单模块 UI 交互/反馈缺自动验证升 `normal` 且无高风险时，按 [review.md#3-审查强度与深审探针](review.md#3-审查强度与深审探针)「轻」强度定向核验，局部 P2 优先条件放行单轮收敛）。
+2. 派独立实例（固定 `stage: "dev"`，本会话改动默认交付前审）按 [review-bar](review-bar.md#审查角色) 审完整 diff、调用方、测试与验收（`M≥2`/`F≥6` 分片并发审，同快照 1 次；仅因单模块 UI 交互/反馈缺自动验证升 `normal` 且无高风险时，按 [review.md#3-审查强度与深审探针](review.md#3-审查强度与深审探针)「轻」强度定向核验，局部 P2 优先条件放行单轮收敛）。
 3. 首轮后按 [engineering.md#处理审查反馈](engineering.md#处理审查反馈) 做源码反证核查与首轮 P3 一次裁决；无必关项、验收满足且含「未改使用方：…（或无）」与发现方式即交付，注“一次独立定向审查”，不称 `full` 闭环；首轮 P3 不触发新审。
 4. 首轮**仅报局部 P2**（条件见 [review-bar.md#3-定级](review-bar.md#3-定级)）三支：① 合代码审条件放行且修复唯一确定 → 按锚点修完跑绿、核 `git diff` 零越界直交（免二审，见 [review.md#单次合并终审与条件放行](review.md#单次合并终审与条件放行)）；② 仅修复不唯一（涉逻辑取舍）→ `normal` 内至多 1 次修加定向复审（`agy` 默认 `send_message` 续审，总审次上限 2，到限即停）；③ 其余走第 5 步。
 5. 现 P0/P1、需修复的非局部 P2（合 [review-bar.md#3-定级](review-bar.md#3-定级) 且无阻断项时主代理亦可记入残余风险后交付）、验收缺口、未排除潜在 P0/P1、复审未关或审后实质修改即转 `full`，继已用尝试与审次（`ledger.py init --dir <任务目录> --d-max <defaultDesignRounds> --r-max <defaultReviewRounds> --r <已用> --d <已用> --attempt <号>=<已用>`）。默认 `r/2` 下完成局部 P2 复审已 `r=2/2`，转入即触顶，禁无复审机会修复，按 [full.md#停止与受阻](full.md#停止与受阻) 交用户拍板或经授权 `extend`。

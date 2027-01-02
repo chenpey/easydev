@@ -2,7 +2,7 @@
 
 - **包名 / 模式 ID**：`@local/easydev` / `easydev`
 - **运行底座**：DeepSeek Harness `>=0.4.0-rc.1`，Node `>=22.19.0`
-- **版本**：`v0.57.2`
+- **版本**：`v0.57.3`
 
 EasyDev 是面向 DeepSeek Harness 的全栈单模式扩展包，在模式选择器中暴露唯一预设 `easydev`，提供五角色委派隔离（DSH 原生子代理与 `agy acp` ACP 适配器）、分时模型路由与熔断、按模型自动压缩阈值、纯 JS 运行期安全护栏、内置规则与技能，以及 Plugins 设置卡、输入框上方任务 Dock 与会话侧栏 Agy 监控面板。
 
@@ -91,7 +91,7 @@ EasyDev/
 │   ├── commands.js                 # 注册 easydev-config / easydev-models（JSON 信封）
 │   ├── settings-rpc.js             # Plugins 页与面板使用的 owner-only RPC（/easydev）
 │   ├── state-store.js              # 会话状态存储（subagent- / agy- / todo- / spec- 前缀）
-│   ├── role-delegation.js          # 统一路由、并发放行锁、8 工具注册与控制面中间件装配
+│   ├── role-delegation.js          # 统一路由、并发放行锁、9 工具注册与控制面中间件装配
 │   ├── policy.js                   # 主会话工具白名单
 │   ├── guard.js & guard/           # 纯 JS 护栏（rules / path-guard / command-guard / write-guard / readonly-shell / result-guard / waiver）
 │   ├── ctx-service.js              # 可选服务访问器（ctx.get）
@@ -129,10 +129,10 @@ EasyDev/
 
 | 角色委派工具 | DSH 子代理 `tools.restrict` 白名单 | 用途 |
 | --- | --- | --- |
-| `delegate_scout` | `read` `glob` `grep` | 本地只读侦察（纯本地，无 web 工具） |
-| `delegate_design` | `read` `read_image` `glob` `grep` `skill` `web_search` `web_fetch` | 架构设计与方案产出（只读联网 `web_search` + `web_fetch`） |
+| `delegate_scout` | `read` `glob` `grep` `easydev_measure` | 本地只读侦察（纯本地，无 web 工具） |
+| `delegate_design` | `read` `read_image` `glob` `grep` `easydev_measure` `skill` `web_search` `web_fetch` | 架构设计与方案产出（只读联网 `web_search` + `web_fetch`） |
 | `delegate_dev` | `read` `read_image` `write` `edit` `glob` `grep` `bash` `skill` `web_search` | 可写开发与验证（支持 `writeSet` 限定写集） |
-| `delegate_review` | `read` `read_image` `glob` `grep` `easydev_git_read` `web_search` | 独立只读审查（按 `stage` 路由；自动附带只读 Diff 快照） |
+| `delegate_review` | `read` `read_image` `glob` `grep` `easydev_git_read` `easydev_measure` `web_search` | 独立只读审查（按 `stage` 路由；自动附带只读 Diff 快照） |
 | `delegate_research` | `read` `read_image` `glob` `grep` `web_search` `web_fetch` | 只读联网深度调研（DSH 与 `agy` 均支持） |
 
 `easydev_get_config` 仅暴露给主会话，实时返回脱敏的 `{ roles, workflow, models, routing }`，供主代理在委派或初始化账本前读取生效配置。
@@ -178,7 +178,7 @@ EasyDev/
 
 ### 3.6 G4 规格指纹过审门禁与设计产物原子落盘
 
-- **G4 规格指纹门禁**：当 `delegate_dev` 传入 `specRef` 时，派发前依次校验工作区内路径、非敏感路径（`SENSITIVE_PATH`）、可读且 ≤2 MiB 的普通文件（`SPEC_FILE_UNREADABLE`），以及 `state-store.js` 的会话级 `spec-<sha256>` 审批记录（`status === 'approved'` 且当前磁盘 `sha256` 一致，否则报 `SPEC_NOT_APPROVED` 或 `SPEC_MODIFIED_AFTER_REVIEW`）。`delegate_review(stage: "design", specRef)` 派发与结算均校验文件指纹，审中改动/删除一律记 `rejected`（`verdict: 'modified_during_review'`）：
+- **G4 规格指纹门禁**：当 `delegate_dev` 传入 `specRef` 时，派发前依次校验工作区内路径、非敏感路径（`SENSITIVE_PATH`）、可读且 ≤2 MiB 的普通文件（`SPEC_FILE_UNREADABLE`），以及 `state-store.js` 的会话级 `spec-<digest>` 审批记录（存储键为 `spec-` + `sha256(sessionId + "\0" + canonicalPathKey)` 前 32 hex，记录内 `sha256` 字段为文件字节哈希；须 `status === 'approved'` 且当前磁盘 `sha256` 一致，否则报 `SPEC_NOT_APPROVED` 或 `SPEC_MODIFIED_AFTER_REVIEW`）。`delegate_review(stage: "design", specRef)` 派发与结算均校验文件指纹，审中改动/删除一律记 `rejected`（`verdict: 'modified_during_review'`）：
   - `agy` 路径：仅当 `completed`、JSON 结构与形状校验通过、`verdict === 'approve'`、零 `blockedQuestions` 且 `summary` 不以 `[条件放行]` 起头时记 `approved`；
   - DSH 路径：仅当 `completed`、审中文件未变、首行不以 `[条件放行]` 起头且末尾非空行唯一匹配 `EASYDEV_DESIGN_VERDICT: approve` 时记 `approved`。
   - 续审在新轮开始时重算磁盘 `sha256`，通过即刷新审批指纹；`spec-` 记录满 7 天惰性 GC。

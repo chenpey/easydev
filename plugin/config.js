@@ -9,6 +9,7 @@
 import { createRequire } from 'node:module'
 import { getService } from './ctx-service.js'
 import { isPlainObject } from './lib/shared.js'
+import { MAX_THRESHOLD_RATIO, MIN_THRESHOLD_RATIO } from './lib/compaction-policy.js'
 
 export const name = 'easydev-config'
 // Cordis inject declarations are service-key arrays; configEditor is read
@@ -53,8 +54,6 @@ const COMPACTION_FIELDS = Object.freeze(['modelPolicies'])
 const COMPACTION_POLICY_FIELDS = Object.freeze(['provider', 'model', 'thresholdRatio'])
 // `shortcut: 64 per-model overrides; 升级触发为真实需要导入超过 64 个模型的策略表`.
 const MAX_COMPACTION_POLICIES = 64
-const MIN_COMPACTION_THRESHOLD_RATIO = 0.15
-const MAX_COMPACTION_THRESHOLD_RATIO = 0.90
 // Providers EasyDev or agy own themselves: `agy` runs its own compaction, while
 // `inherit`/`auto` never name a concrete DSH route to match.
 const RESERVED_COMPACTION_PROVIDERS = Object.freeze(['inherit', 'auto', 'agy'])
@@ -355,9 +354,9 @@ function normalizeModels(rawModels) {
  * no floating drift.
  */
 function validateCompactionThresholdRatio(value, label) {
-  const message = `easydev config ${label} must be a finite number in ${MIN_COMPACTION_THRESHOLD_RATIO}..${MAX_COMPACTION_THRESHOLD_RATIO} with at most two decimals`
+  const message = `easydev config ${label} must be a finite number in ${MIN_THRESHOLD_RATIO}..${MAX_THRESHOLD_RATIO} with at most two decimals`
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new TypeError(message)
-  if (value < MIN_COMPACTION_THRESHOLD_RATIO || value > MAX_COMPACTION_THRESHOLD_RATIO) throw new TypeError(message)
+  if (value < MIN_THRESHOLD_RATIO || value > MAX_THRESHOLD_RATIO) throw new TypeError(message)
   if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) throw new TypeError(message)
   return Math.round(value * 100) / 100
 }

@@ -22,7 +22,7 @@ import { cwdOf } from '../guard/path-guard.js'
 import { checkCommand } from '../guard/command-guard.js'
 import { classifySession } from './session-classifier.js'
 import { dshRoleRulesHeader, reviewDiffBriefHeader, specRefBriefHeader } from './role-prompt.js'
-import { isRecord, isStrictlyInside, resolveRealWithTail } from './shared.js'
+import { isRecord, isStrictlyInside, resolveRealWithTail, WRITE_TOOLS } from './shared.js'
 import { captureWriteSetBaseline, resolveGitRepoRoot } from './git-snapshot.js'
 import { DESIGN_HARD_CAP_BYTES, inspectDesignMarkdown, renderOversizedDesignDraft, verifyDesignManifestAnchors, writeDesignFileAtomically } from './design-output.js'
 import {
@@ -39,8 +39,6 @@ import {
   roleSlugFor,
   roleToolLabel,
 } from './delegation-boundary.js'
-
-const WRITE_TOOLS = new Set(['write', 'edit'])
 
 // Empty reply / PI_AI_ERROR, model-service/gateway `provider_transient` and the
 // diagnostic-less `host_error` failures are the recoverable classes the control
@@ -81,9 +79,9 @@ const DSH_DIAGNOSTIC_FAILURE_RE = /^Subagent failure \(code: ([^;()]+?)(?:; HTTP
 const DSH_DIAGNOSTIC_HTTP_STATUS_RE = /\bHTTP status:?\s*(5\d{2})\b/iu
 // `errorCode` is the only free-form token echoed into the recovery notice, so
 // it is whitelisted here; the raw `errorMessage` never reaches the model.
-const SAFE_RECOVERY_CODE_RE = /^[A-Za-z0-9_-]{1,40}$/u
+export const SAFE_RECOVERY_CODE_RE = /^[A-Za-z0-9_-]{1,40}$/u
 // User cancels and turn/step limits are never recoverable provider failures.
-const NON_RECOVERABLE_DSH_STOP_REASONS = new Set(['aborted', 'interrupted', 'canceled', 'cancelled', 'user', 'max_turns', 'max_tokens'])
+export const NON_RECOVERABLE_DSH_STOP_REASONS = new Set(['aborted', 'interrupted', 'canceled', 'cancelled', 'user', 'max_turns', 'max_tokens'])
 // shortcut: 100 parent sessions x 20 notices, in-memory only; move to a
 // store-backed outbox only if one host process ever hosts more parents.
 const MAX_PENDING_RECOVERY_SESSIONS = 100

@@ -34,7 +34,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { getService } from './ctx-service.js'
-import { isPlainObject, isRecord, PACKAGE_ROOT } from './lib/shared.js'
+import { isPlainObject, isRecord, PACKAGE_ROOT, WRITE_TOOLS } from './lib/shared.js'
 import { loadRulePack, redactText, findFixedSecret } from './guard/rules.js'
 import { cwdOf, isSensitivePath } from './guard/path-guard.js'
 import { checkCommand } from './guard/command-guard.js'
@@ -145,7 +145,6 @@ export const name = 'easydev-guard'
 export const inject = ['tools']
 
 const PATH_TOOLS = new Set(['read', 'read_image', 'write', 'edit', 'grep', 'glob', 'easydev_git_read'])
-const WRITE_TOOLS = new Set(['write', 'edit'])
 const WEB_TOOLS = new Set(['web_search', 'web_fetch'])
 const LOCAL_HOME_PATH_RE = /(?<![A-Za-z0-9_.-])\/(?:Users|home)\/[^\s"'<>]+/u
 

@@ -3,7 +3,7 @@
  *
  * Everything here is pure: role tables, argument validation (workspace `cwd`,
  * `writeSet`, `specRef`), the discriminated role-config → DSH/Host option
- * mapping, tool result envelopes, and the 8 tool definitions. No service
+ * mapping, tool result envelopes, and the 9 tool definitions. No service
  * access, no locks, no handles — so both providers
  * (`agy/subagent-provider.js` / `dsh-subagent-provider.js`) validate the exact
  * same boundary and this module is independently testable.
@@ -586,8 +586,8 @@ export function canonicalToolValue(result) {
 }
 
 /**
- * Build the 8 `tools.register()` definitions (5 role tools + easydev_get_config
- * + easydev_git_read + easydev_todo).
+ * Build the 9 `tools.register()` definitions (5 role tools + easydev_get_config
+ * + easydev_git_read + easydev_measure + easydev_todo).
  * Subagent lifecycle control (`wait_agent` / `send_message` / `interrupt_agent` /
  * `list_agents`) is unified across DSH and agy via `unified-control.js`.
  * Pure envelope construction: every `execute` forwards to the injected

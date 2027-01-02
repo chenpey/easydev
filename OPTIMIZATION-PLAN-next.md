@@ -1,5 +1,7 @@
 # EasyDev 下一阶段优化演进方案（v0.53.0+ / `OPTIMIZATION-PLAN-next`）
 
+> **状态：历史方案稿（已归档）**：本文保留当时口径；现行规则以 `skills/easydev/references/*.md` 与 `SpecDesign.md` 为准，文中 `test_plan` 必填与 ≤8/≤12 KB 体量目标已废止。
+
 > **基线**：`v0.53.0`（commit `a8b07ca`，已完成 Stage 1–4 缺陷止血、E1–E6 硬约束与 `plugin/lib/agy/` 仓内收拢）。  
 > **核心原则**：
 > 1. **Enforced over Told**：真正需要硬约束的边界必须在运行时代码（`role-prompt.js`、`design-output.js`、`guard.js`、`todo-manager.js`、`unified-control.js`）中显式校验并覆盖 `agy`/DSH 双路径，不把仅拼进提示词的 JSON Schema 当作运行期强校验。

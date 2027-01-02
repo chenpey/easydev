@@ -78,7 +78,7 @@ const PUBLIC_WEB_RULE = '仅限公开只读来源（官方文档/规范/依赖�
 const DSH_ROLE_RULES = Object.freeze({
   review: Object.freeze([
     '## EasyDev review 规则（DSH）',
-    `- 审查基准：review-bar 契约文件 \`${REVIEW_BAR_REAL_PATH}\`；按该契约定级 P0-P3、标阻断项，P3 默认静默不列阻断；每条 finding 给出 reachability 与 e2eImpact，规格或简报未定义的输入形态标 out-of-spec，只记残余边界不要求扩写分支。`,
+    `- 审查基准：review-bar 契约文件 \`${REVIEW_BAR_REAL_PATH}\`；按该契约定级 P0-P3、标阻断项，P3 默认静默不列阻断；P0–P2 finding 必填 reachability 与 e2eImpact（P3 从简），规格或简报未定义的输入形态标 out-of-spec，只记残余边界不要求扩写分支。`,
     '- 结论：按简报头部约定的格式输出最终结论（头部要求末行标记时严格照做，不自创格式）。',
     '- 仅核简报锚点与本次改动范围，严禁全仓扫描：git 用 easydev_git_read，代码定位用定向 grep/read。',
     `- 联网检索 web_search：${PUBLIC_WEB_RULE}`,
@@ -97,7 +97,7 @@ const DSH_ROLE_RULES = Object.freeze({
     '- 唯一 `## 冻结施工规格`：7必填（标题、摘要≤3句/180字、非目标≤5×50字、变更清单职责≤50字、契约1k–2.5k字、验收标准（1–5条可观测行为，禁写用例表与测试文件）≤100字、未决问题无写“无”）。',
     '- 6可选按需写：方案、校验边界≤2句/150字、关键决策≤3×100字（禁藏进备选）、风险≤3、备选放文末附录（多方案必写）、`references/*.md` 仅外部依据。',
     '- 锁契约（签名/Schema/持久化/错误码/不变量/兼容回滚）；禁写逐步分支、守卫、正则字面量与测试清单；每事实写一次。',
-    '- 整稿目标 2–6 KB（轻量）/ 6–12 KB（完整），>24 KB 拦截；≥3 独立无共享状态子系统按 Stage 拆稿。',
+    '- 整稿 2–6 KB（轻量）/6–12 KB（完整），>24 KB 落未冻结超限回收稿（DESIGN_DRAFT_NOT_FROZEN）；≥3 独立无共享子系统主代理派前分流为 3–5 KB 并发，多阶段用 design-stageN.md。',
     `- 联网检索（web_search / web_fetch）：${PUBLIC_WEB_RULE}`,
   ]),
   scout: Object.freeze([

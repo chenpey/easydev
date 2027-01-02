@@ -186,9 +186,6 @@ export interface TodoSnapshot {
   }
 }
 
-/** `roles.<role>.provider` sentinel: resolve through `config.models` (spec §1). */
-export type AutoProvider = 'auto'
-
 /**
  * One `models.<name>.entries[]` binding; `days`/`windows` are the entry's own
  * availability window and are both omitted for an always-available entry.
@@ -199,6 +196,8 @@ export interface RouteEntryConfig {
   reasoningEffort?: string
   /** agy entries only. */
   totalTimeoutSec?: number
+  /** agy entries only; 0 disables stall watchdog, otherwise 30..7200 seconds. */
+  stallTimeoutSec?: number
   /** ISO weekdays 1..7 (1 = 周一); omitted/empty = any day. */
   days?: number[]
   /** `[HH:MM, HH:MM]` pairs; omitted/empty = all day. */

@@ -437,7 +437,7 @@ test('dshRoleRulesHeader covers all 7 DSH roles within 1.5 KB, ends with a blank
     assert.ok(dev.includes(term), `dev header must keep ${term}`)
   }
   const design = dshRoleRulesHeader('design')
-  for (const term of ['冻结施工规格', 'file:line', '版本: vN', '校验边界', '变更清单', '验收标准（1–5条可观测行为，禁写用例表与测试文件）', '未决问题', '2–6 KB', '6–12 KB', '按 Stage 拆稿', 'references/*.md', 'web_search', 'web_fetch']) {
+  for (const term of ['冻结施工规格', 'file:line', '版本: vN', '校验边界', '变更清单', '验收标准（1–5条可观测行为，禁写用例表与测试文件）', '未决问题', '2–6 KB', '6–12 KB', '超限回收稿', 'DESIGN_DRAFT_NOT_FROZEN', '分流', 'design-stageN', 'references/*.md', 'web_search', 'web_fetch']) {
     assert.ok(design.includes(term), `design header must keep ${term}`)
   }
   assert.equal(design.includes('超限说明原因'), false, 'design header must remove 超限说明原因')

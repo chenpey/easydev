@@ -25,6 +25,9 @@ export const COMMAND_NAME_RE = /^[a-z][a-z0-9_-]*$/
 /** Prefix that marks a file as owned (written) by EasyDev. */
 export const MANAGED_MARKER = '<!-- easydev:managed'
 
+/** File-mutating tool names guarded for redaction and writeSet enforcement. */
+export const WRITE_TOOLS = Object.freeze(new Set(['write', 'edit']))
+
 export function isPlainObject(value) {
   if (value === null || typeof value !== 'object') return false
   try {

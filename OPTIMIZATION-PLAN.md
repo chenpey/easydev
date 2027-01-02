@@ -1,5 +1,7 @@
 # EasyDev 优化演进方案（v0.52.2+）
 
+> **状态：历史方案稿（已归档）**：本文保留当时口径；现行规则以 `skills/easydev/references/*.md` 与 `SpecDesign.md` 为准，文中 `test_plan` 必填与 ≤8/≤12 KB 体量目标已废止。
+
 > **定位基准**：在 DeepSeek Harness（DSH）极简模式上做轻量增强；DeepSeek、OpenCode Go、OpenDesign Go 及未来 ChatGPT 全部走 DSH 原生 Provider；**有且仅有 Gemini（`agy acp`）走外部 CLI 调用**，采用**方案 A** 在仓内收拢为单一 `plugin/lib/agy/` 封装门面。  
 > **核心工程原则（Enforced over Told）**：**能够走工程约束的，绝不走提示词约束。** 凡是能通过代码拦截、Schema 校验、权限策略、状态机门禁或静态测试确定性保障的约束，一律下沉为工程硬约束；提示词仅负责语义级引导与减少试错。
 

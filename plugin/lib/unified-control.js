@@ -29,7 +29,7 @@ import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { makeToolError } from './delegation-boundary.js'
-import { maxRecoveriesForFailureKind } from './dsh-subagent-provider.js'
+import { maxRecoveriesForFailureKind, SAFE_RECOVERY_CODE_RE } from './dsh-subagent-provider.js'
 import { loadRulePack, redactText, sanitizeJson } from '../guard/rules.js'
 import { isRecord } from './shared.js'
 
@@ -43,9 +43,6 @@ const DSH_WAIT_SPILL_TAIL_BYTES = 800
 const DSH_OVERFLOW_RETENTION_MS = 24 * 60 * 60_000
 const LIST_AGENT_RUNNING = 'running'
 const LIST_AGENT_INACTIVE = 'inactive'
-// `errorCode` echoed into a `list_agents` row description is whitelisted exactly
-// like the recovery notice label.
-const SAFE_RECOVERY_CODE_RE = /^[A-Za-z0-9_-]{1,40}$/u
 
 /**
  * Default recovery backoff: resolves after `ms`, or rejects with an AbortError

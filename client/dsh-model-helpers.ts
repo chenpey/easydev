@@ -13,7 +13,6 @@ import {
 } from '../plugin/lib/compaction-policy.js'
 
 export const DSH_EFFORTS = ['inherit', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
-export const AGY_EFFORT = 'inherit'
 
 export interface DshModelOption {
   model: string
@@ -457,10 +456,17 @@ export function validateLogicalModels(models: any): RoutingIssue[] {
             push(`${label} 的 totalTimeoutSec 必须是 30..7200 的整数`)
           }
         }
+        if (item.stallTimeoutSec !== undefined) {
+          const stallTimeout = item.stallTimeoutSec
+          if (!Number.isInteger(stallTimeout) || (stallTimeout !== 0 && (stallTimeout < 30 || stallTimeout > 7200))) {
+            push(`${label} 的 stallTimeoutSec 必须是 0 或 30..7200 的整数`)
+          }
+        }
       } else {
         if (model === '') push(`${label} 的 model 不能为空`)
         else if (!SAFE_MODEL_RE.test(model)) push(`${label} 的 model 不能含空白或控制字符`)
         if (item.totalTimeoutSec !== undefined) push(`${label} 不是 agy 条目，不能设置 totalTimeoutSec`)
+        if (item.stallTimeoutSec !== undefined) push(`${label} 不是 agy 条目，不能设置 stallTimeoutSec`)
       }
       // `reasoningEffort` is optional; when present it follows the same
       // provider branch the Host validates roles with.

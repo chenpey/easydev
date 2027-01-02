@@ -103,8 +103,10 @@ design.
 - **Dual-tier size target & splitting**: Rendered `design.md` has a single
   top-level `## 冻结施工规格` block (with `alternatives` placed in the bottom
   appendix) and no minimum size floor. Target size: **2-6 KB** for lightweight
-  changes, **6-12 KB** for `full` tasks. When work spans >= 3 independent
-  subsystems with no shared state, split by Stage into independently frozen
-  `design-stageN.md` documents.
+  changes, **6-12 KB** for `full` tasks; `>24 KB` is saved as an unfrozen
+  oversized salvage draft (review rejects it with `DESIGN_DRAFT_NOT_FROZEN`).
+  When work spans >= 3 independent subsystems with no shared state, the parent
+  agent triages before dispatch into concurrent **3-5 KB** lightweight specs;
+  use `design-stageN.md` only when multi-stage freezing is truly required.
 - Put only external URLs or cross-doc paths (e.g. `references/*.md`) in
   `references`; repo code anchors belong in `change_manifest` or `design`.
