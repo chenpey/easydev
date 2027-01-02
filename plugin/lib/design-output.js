@@ -833,9 +833,9 @@ export function inspectDesignMarkdown(
     hardCapBytes = DESIGN_HARD_CAP_BYTES,
   } = {},
 ) {
-  const text = typeof markdown === 'string' ? markdown : ''
+  const text = typeof markdown === 'string' ? markdown.replace(/\r\n/gu, '\n') : ''
   const bytes = Buffer.byteLength(text, 'utf8')
-  const lines = text.replace(/\r\n/gu, '\n').split('\n')
+  const lines = text.split('\n')
   const firstNonEmpty = lines.find(l => l.trim() !== '') ?? ''
   const hasVersionHeader = DESIGN_VERSION_LINE_RE.test(firstNonEmpty.trim())
 

@@ -626,6 +626,22 @@ function isFailedRunSuperseded(failedRun, runs) {
   ))
 }
 
+function isVerificationMissingSuperseded(run, runs) {
+  // Only a strictly sequential same-role completed run without
+  // `verificationMissing` (`other.createdAt > run.endedAt`) supersedes an
+  // unverified shard; overlapping parallel siblings and records lacking a
+  // finite `endedAt` never mask it.
+  if (!run || !Number.isFinite(run.endedAt)) return false
+  return runs.some(other => (
+    other !== run
+    && other.role === run.role
+    && other.status === 'completed'
+    && other.verificationMissing !== true
+    && Number.isFinite(other.createdAt)
+    && other.createdAt > run.endedAt
+  ))
+}
+
 function deriveDisplayState(item, runs) {
   const activeRunCount = runs.filter(r => ACTIVE_RUN_STATUSES.has(r.status)).length
   const isTerminal = TERMINAL_TODO_STATUSES.has(item.status)
@@ -732,6 +748,7 @@ export function createTodoManager({
         createdAt,
         endedAt,
         ...(errorCode ? { errorCode } : {}),
+        ...(rec.verificationMissing === true ? { verificationMissing: true } : {}),
         ...(rec.writeSetViolation ? { writeSetViolation: rec.writeSetViolation } : {}),
       })
     }
@@ -1321,8 +1338,10 @@ export function createTodoManager({
     const { displayState, hasFailedRuns } = deriveDisplayState(item, runs)
     if (displayState !== 'awaiting_review' || hasFailedRuns) return false
     if (getUnresolvedWriteSetViolationRuns(item, runs).length > 0) return false
+    if (runs.some(run => run.verificationMissing === true && !isVerificationMissingSuperseded(run, runs))) {
+      return false
+    }
     const latestRun = runs.length > 0 ? runs[runs.length - 1] : null
-    if (latestRun?.verificationMissing === true) return false
     return Boolean(latestRun)
       && latestRun.status === 'completed'
       && AUTO_DONE_RUN_ROLES.includes(latestRun.role)

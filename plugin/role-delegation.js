@@ -39,6 +39,7 @@ import { createRouteBreaker } from './lib/route-breaker.js'
 import { createAgySubagentProvider, registerAgyFeed } from './lib/agy/index.js'
 import { registerTodoFeed } from './lib/todo-feeds.js'
 import { createDshSubagentProvider, NON_RECOVERABLE_DSH_STOP_REASONS, RECOVERABLE_DSH_FAILURE_KINDS } from './lib/dsh-subagent-provider.js'
+import { detectDevVerificationMissing } from './lib/dev-verification.js'
 import { parseDshDesignVerdict } from './lib/role-prompt.js'
 import { createTodoManager, TODO_ID_REQUIRED_ROLES } from './lib/todo-manager.js'
 import {
@@ -52,15 +53,13 @@ import {
 } from './lib/git-snapshot.js'
 import { createUnifiedControlContentMiddleware, createUnifiedControlMiddleware } from './lib/unified-control.js'
 import {
-  DESIGN_HARD_CAP_BYTES,
-  designSizeTierWarning,
   isSalvageDesignDraft,
   renderDesignMarkdown,
-  renderOversizedDesignDraft,
   renderTruncatedDesignDraft,
   verifyDesignManifestAnchors,
   writeDesignFileAtomically,
 } from './lib/design-output.js'
+import { settleDesignMarkdown } from './lib/design-settlement.js'
 import { executeMeasure } from './lib/measure.js'
 import { createCompactionTelemetry } from './lib/compaction-telemetry.js'
 import { createTodoTurnGate } from './lib/todo-turn-gate.js'
@@ -541,6 +540,20 @@ export function createRoleDelegation(ctx, internals = {}) {
   const onAgyBeforeSettle = async (handle, pendingResult) => {
     const outcome = {}
     if (handle.role === 'dev') {
+      if (handle.status === 'completed') {
+        const counts = pendingResult?.toolKindCounts ?? {}
+        const wroteFiles = (counts.edit ?? 0) + (counts.delete ?? 0) + (counts.move ?? 0) > 0
+        const ranCommand = (counts.execute ?? 0) > 0
+        const check = detectDevVerificationMissing({
+          wroteFiles,
+          ranCommand,
+          text: pendingResult?.text ?? '',
+        })
+        if (check.missing) {
+          outcome.verificationMissing = true
+          outcome.warnings = [`AGY_VERIFICATION_MISSING: ${check.warning}`]
+        }
+      }
       const violation = await auditDevWriteSet({
         parentSessionId: handle.parentSessionId,
         id: handle.runId,
@@ -561,75 +574,53 @@ export function createRoleDelegation(ctx, internals = {}) {
           version: handle.round ?? 1,
           frozenAt: new Date(now()).toISOString(),
         })
-        const renderedBytes = rendered.sectionBytes?.totalBytes ?? Buffer.byteLength(rendered.markdown, 'utf8')
-        const designWarnings = Array.isArray(rendered.warnings) ? [...rendered.warnings] : []
-        const anchorCheck = verifyDesignManifestAnchors(target.workspaceReal, { markdown: rendered.markdown, structured: structured.value })
-        for (const msg of [...anchorCheck.blocking, ...anchorCheck.warnings]) {
-          if (!designWarnings.includes(msg)) designWarnings.push(msg)
-        }
-        const tierWarning = designSizeTierWarning(renderedBytes, rendered.sectionBytes)
-        if (tierWarning && !designWarnings.includes(tierWarning)) {
-          designWarnings.push(tierWarning)
-        }
-        if (renderedBytes > DESIGN_HARD_CAP_BYTES) {
-          const draft = renderOversizedDesignDraft(rendered.markdown, {
-            bytes: renderedBytes,
-            hardCapBytes: DESIGN_HARD_CAP_BYTES,
-            sectionBytes: rendered.sectionBytes,
-          })
-          const writeRes = writeDesignFileAtomically({
+        const result = settleDesignMarkdown({
+          markdown: rendered.markdown,
+          structured: structured.value,
+          outputTarget: {
             workspaceReal: target.workspaceReal,
             targetReal: target.targetReal,
             outputPath: target.outputPath,
-            content: draft,
-            allowOverwrite,
             archiveExisting: target.archiveExisting === true,
-          })
+          },
+          allowOverwrite,
+          baseWarnings: rendered.warnings,
+          sectionBytes: rendered.sectionBytes,
+        })
+        const { writeRes } = result
+        outcome.designOutputOutcome = result.outcome
+        if (result.oversized) {
           outcome.suppressNextRequiredStep = true
           if (writeRes.ok) {
             outcome.ownsOutputPath = true
-            outcome.designOutputOutcome = 'oversized_draft'
             outcome.oversizedDesignOutput = {
               outputPath: writeRes.outputPath,
               ...(writeRes.archivedTo ? { archivedTo: writeRes.archivedTo } : {}),
-              bytes: renderedBytes,
+              bytes: result.bytes,
               draftBytes: writeRes.bytes,
-              hardCapBytes: DESIGN_HARD_CAP_BYTES,
-              topSections: Array.isArray(rendered.sectionBytes?.sections) ? rendered.sectionBytes.sections.slice(0, 3) : [],
+              hardCapBytes: result.hardCapBytes,
+              topSections: result.topSections,
             }
-            outcome.warnings = designWarnings
+            outcome.warnings = result.warnings
           } else {
-            outcome.designOutputOutcome = 'write_failed'
-            outcome.warnings = [...designWarnings, `DESIGN_OUTPUT_WRITE_FAILED (${writeRes.code}): ${writeRes.reason}`]
+            outcome.warnings = [...result.warnings, `DESIGN_OUTPUT_WRITE_FAILED (${writeRes.code}): ${writeRes.reason}`]
+          }
+        } else if (writeRes.ok) {
+          outcome.ownsOutputPath = true
+          outcome.designOutputSummary = {
+            outputPath: writeRes.outputPath,
+            ...(writeRes.archivedTo ? { archivedTo: writeRes.archivedTo } : {}),
+            bytes: writeRes.bytes,
+            sections: rendered.sections,
+            openQuestions: Array.isArray(structured.value.open_questions) ? structured.value.open_questions : [],
+            blockedQuestions: Array.isArray(pendingResult?.blockedQuestions) ? pendingResult.blockedQuestions : [],
+            truncatedFields: rendered.truncatedFields,
+          }
+          if (result.warnings.length > 0) {
+            outcome.warnings = result.warnings
           }
         } else {
-          const writeRes = writeDesignFileAtomically({
-            workspaceReal: target.workspaceReal,
-            targetReal: target.targetReal,
-            outputPath: target.outputPath,
-            content: rendered.markdown,
-            allowOverwrite,
-            archiveExisting: target.archiveExisting === true,
-          })
-          if (writeRes.ok) {
-            outcome.ownsOutputPath = true
-            outcome.designOutputOutcome = 'written'
-            outcome.designOutputSummary = {
-              outputPath: writeRes.outputPath,
-              ...(writeRes.archivedTo ? { archivedTo: writeRes.archivedTo } : {}),
-              bytes: writeRes.bytes,
-              sections: rendered.sections,
-              openQuestions: Array.isArray(structured.value.open_questions) ? structured.value.open_questions : [],
-              blockedQuestions: Array.isArray(pendingResult?.blockedQuestions) ? pendingResult.blockedQuestions : [],
-              truncatedFields: rendered.truncatedFields,
-            }
-            if (designWarnings.length > 0) {
-              outcome.warnings = designWarnings
-            }
-          } else {
-            outcome.designOutputOutcome = 'write_failed'
-            outcome.warnings = [`DESIGN_OUTPUT_WRITE_FAILED (${writeRes.code}): ${writeRes.reason}`]
-          }
+          outcome.warnings = [`DESIGN_OUTPUT_WRITE_FAILED (${writeRes.code}): ${writeRes.reason}`]
         }
       } else {
         // Salvage the full raw model output (`pendingResult.text` already holds
@@ -644,7 +635,7 @@ export function createRoleDelegation(ctx, internals = {}) {
             workspaceReal: target.workspaceReal,
             targetReal: target.targetReal,
             outputPath: target.outputPath,
-            content: draft,
+            content: draft.replace(/\r\n/gu, '\n'),
             allowOverwrite,
             archiveExisting: target.archiveExisting === true,
           })
@@ -1797,6 +1788,8 @@ export function createRoleDelegation(ctx, internals = {}) {
     drainDshEmptyReplyNoticeText: parentSessionId => dsh.drainEmptyReplyNoticeText(parentSessionId),
     hasPendingWriteSetNotices: parentSessionId => dsh.hasPendingWriteSetNotices(parentSessionId),
     drainWriteSetNoticeText: parentSessionId => dsh.drainWriteSetNoticeText(parentSessionId),
+    hasPendingVerificationNotices: parentSessionId => dsh.hasPendingVerificationNotices(parentSessionId),
+    drainVerificationNoticeText: parentSessionId => dsh.drainVerificationNoticeText(parentSessionId),
     hasPendingDesignOutputNotices: parentSessionId => dsh.hasPendingDesignOutputNotices(parentSessionId),
     drainDesignOutputNoticeText: parentSessionId => dsh.drainDesignOutputNoticeText(parentSessionId),
     listDshEmptyReplyRows: parentSessionId => dsh.listEmptyReplyFailedRows(parentSessionId),

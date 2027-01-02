@@ -295,6 +295,22 @@ export function createUnifiedControlContentMiddleware({
       return null
     }
   }
+  const pendingVerificationSession = (exec, result) => {
+    if (exec?.name !== 'wait_agent') return null
+    if (result?.isError === true) return null
+    if (typeof delegation?.hasPendingVerificationNotices !== 'function') return null
+    const parentSessionId = parentSessionIdOf(exec)
+    if (!parentSessionId) return null
+    return delegation.hasPendingVerificationNotices(parentSessionId) ? parentSessionId : null
+  }
+  const drainVerificationNotice = async parentSessionId => {
+    try {
+      const text = await delegation.drainVerificationNoticeText(parentSessionId)
+      return typeof text === 'string' && text.trim() !== '' ? text : null
+    } catch {
+      return null
+    }
+  }
   const pendingDesignOutputSession = (exec, result) => {
     if (exec?.name !== 'wait_agent') return null
     if (result?.isError === true) return null
@@ -344,6 +360,7 @@ export function createUnifiedControlContentMiddleware({
       : null
     const recoverySessionId = pendingRecoverySession(exec, result)
     const writeSetSessionId = pendingWriteSetSession(exec, result)
+    const verificationSessionId = pendingVerificationSession(exec, result)
     const designOutputSessionId = pendingDesignOutputSession(exec, result)
 
     if (payload === undefined) {
@@ -366,6 +383,7 @@ export function createUnifiedControlContentMiddleware({
       // during settlement land in this same `wait_agent` turn.
       const settledRecoverySessionId = recoverySessionId ?? pendingRecoverySession(exec, result)
       const settledWriteSetSessionId = writeSetSessionId ?? pendingWriteSetSession(exec, result)
+      const settledVerificationSessionId = verificationSessionId ?? pendingVerificationSession(exec, result)
       const settledDesignOutputSessionId = designOutputSessionId ?? pendingDesignOutputSession(exec, result)
       // Never drain the queue without a content carrier to deliver it in, and
       // drain before the todo reminder's storage snapshot read so a notice
@@ -376,6 +394,9 @@ export function createUnifiedControlContentMiddleware({
       const writeSetNotice = settledWriteSetSessionId === null || !baseContent
         ? null
         : await drainWriteSetNotice(settledWriteSetSessionId)
+      const verificationNotice = settledVerificationSessionId === null || !baseContent
+        ? null
+        : await drainVerificationNotice(settledVerificationSessionId)
       const designOutputNotice = settledDesignOutputSessionId === null || !baseContent
         ? null
         : await drainDesignOutputNotice(settledDesignOutputSessionId)
@@ -398,7 +419,7 @@ export function createUnifiedControlContentMiddleware({
             }
           })
         : baseContent
-      const additions = [recoveryNotice, writeSetNotice, designOutputNotice, progressNotice, parallelNotice, todoReminder].filter(text => typeof text === 'string' && text !== '')
+      const additions = [recoveryNotice, writeSetNotice, verificationNotice, designOutputNotice, progressNotice, parallelNotice, todoReminder].filter(text => typeof text === 'string' && text !== '')
       if (!spilledAny && additions.length === 0) return decision
       const content = [...compactedBase, ...additions.map(text => ({ type: 'text', text }))]
       return decision.additionalContexts === undefined
@@ -411,12 +432,14 @@ export function createUnifiedControlContentMiddleware({
       : null
     const recoveryNotice = recoverySessionId === null ? null : await drainRecoveryNotice(recoverySessionId)
     const writeSetNotice = writeSetSessionId === null ? null : await drainWriteSetNotice(writeSetSessionId)
+    const verificationNotice = verificationSessionId === null ? null : await drainVerificationNotice(verificationSessionId)
     const designOutputNotice = designOutputSessionId === null ? null : await drainDesignOutputNotice(designOutputSessionId)
     const todoReminder = await maybeTodoReminder(exec, result)
     const additions = {
       ...(decisionNotice ? { decisionNotice } : {}),
       ...(recoveryNotice ? { dshRecoveryNotice: recoveryNotice } : {}),
       ...(writeSetNotice ? { dshWriteSetNotice: writeSetNotice } : {}),
+      ...(verificationNotice ? { dshVerificationNotice: verificationNotice } : {}),
       ...(designOutputNotice ? { dshDesignOutputNotice: designOutputNotice } : {}),
       ...(parallelNotice ? { parallelNotice } : {}),
       ...(todoReminder ? { todoReminder } : {}),

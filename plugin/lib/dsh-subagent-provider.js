@@ -24,7 +24,9 @@ import { classifySession } from './session-classifier.js'
 import { dshRoleRulesHeader, reviewDiffBriefHeader, specRefBriefHeader } from './role-prompt.js'
 import { isRecord, isStrictlyInside, resolveRealWithTail, WRITE_TOOLS } from './shared.js'
 import { captureWriteSetBaseline, resolveGitRepoRoot } from './git-snapshot.js'
-import { DESIGN_HARD_CAP_BYTES, inspectDesignMarkdown, renderOversizedDesignDraft, verifyDesignManifestAnchors, writeDesignFileAtomically } from './design-output.js'
+import { detectDevVerificationMissing } from './dev-verification.js'
+import { inspectDesignMarkdown } from './design-output.js'
+import { settleDesignMarkdown } from './design-settlement.js'
 import {
   REVIEW_ROLES,
   ROLE_TOOL_ALLOWLISTS,
@@ -293,6 +295,10 @@ function formatWriteSetViolationNotice({ name, role, violation }) {
     + '已记录 writeSetViolation 并阻断自动流转：核对 git diff 并回滚/确认越界改动后，用 easydev_todo(op:"update", id, decision:"parent: <摘要>") 核销；未核销前阻断同 todoId 的标 done、delegate_review(stage:"dev") 与下游派发。'
 }
 
+function formatVerificationNotice({ name, role, warning }) {
+  return `[easydev_verification] DSH 子代理 ${name}（role=${role}）${warning}`
+}
+
 function formatDesignOutputNotice({ name, result }) {
   const archiveSuffix = typeof result?.archivedTo === 'string' && result.archivedTo !== '' ? `（旧版已归档至 ${result.archivedTo}）` : ''
   if (result?.ok && (result.oversized === true || result.code === 'DESIGN_OUTPUT_OVERSIZED')) {
@@ -410,6 +416,10 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
   // Child session id -> { requestedReasoningEffort, effectiveReasoningEffort },
   // 派发期写入供本轮结算遥测，在结算、失败回滚或 dispose 时删除，冷续聊缺失时记 null。
   const turnEffortByChild = new Map()
+  // Child session id -> { toolCallCount, wroteFiles, ranCommand }, single write
+  // target for `tools/execute` so early tool calls before `activeTurns` exists
+  // (and warm continuations that skip `agent/created`) are never dropped.
+  const toolActivityByChild = new Map()
   // Child session id -> active turn metadata, consumed synchronously on the
   // first settlement path (`activation.result` or `subagent/end`) so double
   // host signals never double-count in `routeBreaker`.
@@ -479,6 +489,8 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
   // once per dev settlement that produced an out-of-writeSet violation and
   // drained by `wait_agent` (same bounded pattern as the recovery notices).
   const pendingWriteSetNotices = new Map()
+  // Parent session id -> FIFO of unread `[easydev_verification]` notices.
+  const pendingVerificationNotices = new Map()
   // Parent session id -> FIFO of unread `[easydev_design_output]` notices.
   const pendingDesignOutputNotices = new Map()
   // Parent session id -> unconsumed persisted DSH terminal settlement count.
@@ -628,6 +640,21 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
     queue.push(notice)
   }
 
+  const enqueueVerificationNotice = (parentSessionId, notice) => {
+    if (typeof parentSessionId !== 'string' || parentSessionId.length === 0) return
+    let queue = pendingVerificationNotices.get(parentSessionId)
+    if (!queue) {
+      if (pendingVerificationNotices.size >= MAX_PENDING_RECOVERY_SESSIONS) {
+        const oldestKey = pendingVerificationNotices.keys().next().value
+        if (oldestKey !== undefined) pendingVerificationNotices.delete(oldestKey)
+      }
+      queue = []
+      pendingVerificationNotices.set(parentSessionId, queue)
+    }
+    if (queue.length >= MAX_PENDING_RECOVERY_PER_SESSION) queue.shift()
+    queue.push(notice)
+  }
+
   const enqueueDesignOutputNotice = (parentSessionId, notice) => {
     if (typeof parentSessionId !== 'string' || parentSessionId.length === 0) return
     let queue = pendingDesignOutputNotices.get(parentSessionId)
@@ -703,9 +730,14 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
    */
   const consumeTurnForSettlement = async (childId, source, { status, stopReason, errorCode, errorMessage, failureKind = null, retryAfterMs = null }, payload = null) => {
     const turn = activeTurns.get(childId)
+    const activity = toolActivityByChild.get(childId)
+    toolActivityByChild.delete(childId)
     if (!turn) return null
     activeTurns.delete(childId)
     turnEffortByChild.delete(childId)
+    const toolCallCount = Math.max(turn.toolCallCount ?? 0, activity?.toolCallCount ?? 0)
+    const wroteFiles = turn.wroteFiles === true || activity?.wroteFiles === true
+    const ranCommand = turn.ranCommand === true || activity?.ranCommand === true
     const parentSessionId = handleParents.get(childId) ?? null
     if (status === 'failed') {
       const payloadKeys = payload && typeof payload === 'object' ? Object.keys(payload).sort().join(',') : typeof payload
@@ -765,6 +797,23 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
       }
     }
     const assistantText = extractDshAssistantText(payload, source)
+    let verificationMissing = false
+    let verificationNotice = null
+    if (turn.role === 'dev' && status === 'completed') {
+      const check = detectDevVerificationMissing({
+        wroteFiles,
+        ranCommand,
+        text: assistantText,
+      })
+      if (check.missing) {
+        verificationMissing = true
+        verificationNotice = {
+          name: handleNames.get(childId) ?? childId,
+          role: turn.role,
+          warning: check.warning,
+        }
+      }
+    }
     const outputChars = typeof assistantText === 'string' ? assistantText.length : 0
     let ownsOutputPath = turn.ownsOutputPath === true
     let designOutputOutcome = null
@@ -772,10 +821,6 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
       if (typeof assistantText === 'string' && assistantText.trim() !== '') {
         const isContinuationOverwrite = turn.turnSeq > 1 && turn.ownsOutputPath === true
         const inspection = inspectDesignMarkdown(assistantText)
-        const anchorCheck = verifyDesignManifestAnchors(turn.outputTarget.workspaceReal, { markdown: assistantText })
-        for (const msg of [...anchorCheck.blocking, ...anchorCheck.warnings]) {
-          if (!inspection.warnings.includes(msg)) inspection.warnings.push(msg)
-        }
         if (isContinuationOverwrite && !inspection.hasVersionHeader) {
           designOutputOutcome = 'write_failed'
           enqueueDesignOutputNotice(parentSessionId, {
@@ -787,58 +832,34 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
               reason: '续聊回复首行缺少「版本: vN｜冻结时间: …」，已拒绝覆盖既有设计稿；请要求设计者输出完整新版后再落盘。',
             },
           })
-        } else if (inspection.oversized) {
-          const draft = renderOversizedDesignDraft(assistantText, {
-            bytes: inspection.bytes,
-            hardCapBytes: DESIGN_HARD_CAP_BYTES,
+        } else {
+          const result = settleDesignMarkdown({
+            markdown: assistantText,
+            structured: null,
+            outputTarget: turn.outputTarget,
+            allowOverwrite: isContinuationOverwrite,
+            baseWarnings: inspection.warnings,
             sectionBytes: inspection.sectionBytes,
           })
-          const writeRes = writeDesignFileAtomically({
-            workspaceReal: turn.outputTarget.workspaceReal,
-            targetReal: turn.outputTarget.targetReal,
-            outputPath: turn.outputTarget.outputPath,
-            content: draft,
-            allowOverwrite: isContinuationOverwrite,
-            archiveExisting: turn.outputTarget.archiveExisting === true,
-          })
+          const { writeRes } = result
+          designOutputOutcome = result.outcome === 'written'
+            ? 'written'
+            : (result.outcome === 'oversized_draft' ? 'oversized_draft' : 'write_failed')
           if (writeRes.ok) {
             ownsOutputPath = true
-            designOutputOutcome = 'oversized_draft'
             enqueueDesignOutputNotice(parentSessionId, {
               name: handleNames.get(childId) ?? childId,
-              result: {
-                ...writeRes,
-                oversized: true,
-                code: 'DESIGN_OUTPUT_OVERSIZED',
-                rawBytes: inspection.bytes,
-                warnings: inspection.warnings,
-              },
+              result: result.oversized
+                ? {
+                    ...writeRes,
+                    oversized: true,
+                    code: 'DESIGN_OUTPUT_OVERSIZED',
+                    rawBytes: result.bytes,
+                    warnings: result.warnings,
+                  }
+                : (result.warnings.length > 0 ? { ...writeRes, warnings: result.warnings } : writeRes),
             })
           } else {
-            designOutputOutcome = 'write_failed'
-            enqueueDesignOutputNotice(parentSessionId, {
-              name: handleNames.get(childId) ?? childId,
-              result: { ok: false, outputPath: turn.outputTarget.outputPath, code: writeRes.code, reason: writeRes.reason },
-            })
-          }
-        } else {
-          const writeRes = writeDesignFileAtomically({
-            workspaceReal: turn.outputTarget.workspaceReal,
-            targetReal: turn.outputTarget.targetReal,
-            outputPath: turn.outputTarget.outputPath,
-            content: assistantText,
-            allowOverwrite: isContinuationOverwrite,
-            archiveExisting: turn.outputTarget.archiveExisting === true,
-          })
-          if (writeRes.ok) {
-            ownsOutputPath = true
-            designOutputOutcome = 'written'
-            enqueueDesignOutputNotice(parentSessionId, {
-              name: handleNames.get(childId) ?? childId,
-              result: inspection.warnings.length > 0 ? { ...writeRes, warnings: inspection.warnings } : writeRes,
-            })
-          } else {
-            designOutputOutcome = 'write_failed'
             enqueueDesignOutputNotice(parentSessionId, {
               name: handleNames.get(childId) ?? childId,
               result: { ok: false, outputPath: turn.outputTarget.outputPath, code: writeRes.code, reason: writeRes.reason },
@@ -891,7 +912,7 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
       failureKind,
       turnSeq: turn.turnSeq,
       durationMs: Math.max(0, now() - turn.startedAt),
-      toolCallCount: turn.toolCallCount,
+      toolCallCount,
       outputChars,
       specApprovalOutcome,
       ...(designOutputOutcome ? { designOutputOutcome } : {}),
@@ -902,7 +923,7 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
     try {
       await onTurnSettled?.(turnMeta)
     } catch {}
-    return { writeSetViolation, turnSeq: turn.turnSeq, ...(ownsOutputPath ? { ownsOutputPath: true } : {}) }
+    return { writeSetViolation, verificationMissing, verificationNotice, turnSeq: turn.turnSeq, ...(ownsOutputPath ? { ownsOutputPath: true } : {}) }
   }
   // Per-agent disposer for the writeSet pre-execute guard so re-entrant
   // `agent/created` calls replace rather than stack duplicate hooks.
@@ -1184,8 +1205,14 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
     }
     try {
       const executeDisposer = agent.ctx.on('tools/execute', (exec, next) => {
-        const turn = activeTurns.get(childId)
-        if (turn) turn.toolCallCount += 1
+        let activity = toolActivityByChild.get(childId)
+        if (!activity) {
+          activity = { toolCallCount: 0, wroteFiles: false, ranCommand: false }
+          toolActivityByChild.set(childId, activity)
+        }
+        activity.toolCallCount += 1
+        if (WRITE_TOOLS.has(exec?.name)) activity.wroteFiles = true
+        else if (exec?.name === 'bash') activity.ranCommand = true
         return next()
       })
       if (typeof executeDisposer === 'function') {
@@ -1361,6 +1388,7 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
         handleBindings.delete(childId)
         turnEffortByChild.delete(childId)
         activeTurns.delete(childId)
+        toolActivityByChild.delete(childId)
         if (devTracked && typeof onDevSettled === 'function') {
           try { await onDevSettled({ parentSessionId, id: childId, cwd: devCwd, writeSet: devWriteSet, baseline: null, status: 'failed' }) } catch { /* best-effort window cleanup */ }
         }
@@ -1393,6 +1421,7 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
           await store.updateSubagentStatus(childId, 'aborted')
           turnEffortByChild.delete(childId)
           activeTurns.delete(childId)
+          toolActivityByChild.delete(childId)
           if (devTracked && typeof onDevDispatch === 'function') {
             try {
               onDevDispatch({
@@ -1422,6 +1451,8 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
           }
           turnEffortByChild.delete(childId)
           turnEffortByChild.delete(effectiveChildId)
+          toolActivityByChild.delete(childId)
+          toolActivityByChild.delete(effectiveChildId)
           try { await store.updateSubagentStatus(childId, 'aborted') } catch {}
           return makeToolError(reason, 'CHILD_ID_MISMATCH')
         }
@@ -1455,6 +1486,7 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
 
     if (activation?.result && typeof activation.result.then === 'function') {
       const effort = turnEffortByChild.get(effectiveChildId)
+      const activity = toolActivityByChild.get(effectiveChildId)
       // The first-turn entry is created from the dispatch-time baseline and
       // specContext (captured before `startActivation`) so a later assignment
       // (e.g. an early `subagent/start` during activation) can never drop them.
@@ -1470,7 +1502,9 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
         ownsOutputPath: false,
         startedAt: now(),
         turnSeq: 1,
-        toolCallCount: 0,
+        toolCallCount: activity?.toolCallCount ?? 0,
+        wroteFiles: activity?.wroteFiles === true,
+        ranCommand: activity?.ranCommand === true,
         requestedReasoningEffort: effort?.requestedReasoningEffort ?? null,
         effectiveReasoningEffort: effort?.effectiveReasoningEffort ?? null,
       })
@@ -1494,15 +1528,20 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
             // terminal status: a late `subagent/end` already persisted the audit
             // verdict and must not be overwritten/cleared here.
             if (outcome !== null) {
+              const attachVerificationMissing = finalStatus === 'completed' && outcome.verificationMissing === true
               await store.updateSubagentStatus(effectiveChildId, finalStatus, {
                 ...(stopReason && stopReason !== 'completed' ? { stopReason } : {}),
                 ...(finalStatus === 'failed' && detail.errorCode ? { errorCode: detail.errorCode } : {}),
                 ...(finalStatus === 'failed' && detail.failureKind ? { failureKind: detail.failureKind } : {}),
                 ...(finalStatus === 'failed' ? transientRetryAfterField(detail) : {}),
                 ...(outcome.writeSetViolation ? { writeSetViolation: outcome.writeSetViolation } : {}),
+                ...(attachVerificationMissing ? { verificationMissing: true } : {}),
                 ...(outcome.ownsOutputPath ? { ownsOutputPath: true } : {}),
                 ...(outcome.turnSeq ? { turnSeq: outcome.turnSeq } : {}),
               })
+              if (attachVerificationMissing && outcome.verificationNotice) {
+                enqueueVerificationNotice(parentSessionId, outcome.verificationNotice)
+              }
               // Only after the terminal write is persisted can a read-time
               // snapshot see `completed` / `writeSetViolation`.
               notifyTerminalPersisted({ parentSessionId, childId: effectiveChildId, status: finalStatus })
@@ -1514,6 +1553,7 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
             handleNames.delete(effectiveChildId)
             handleBindings.delete(effectiveChildId)
             turnEffortByChild.delete(effectiveChildId)
+            toolActivityByChild.delete(effectiveChildId)
           }
         }),
         rejectedError => trackSettling(effectiveChildId, parentSessionId, async () => {
@@ -1544,6 +1584,7 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
             handleNames.delete(effectiveChildId)
             handleBindings.delete(effectiveChildId)
             turnEffortByChild.delete(effectiveChildId)
+            toolActivityByChild.delete(effectiveChildId)
           }
         }),
       )
@@ -1563,6 +1604,7 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
         handleNames.delete(effectiveChildId)
         handleBindings.delete(effectiveChildId)
         turnEffortByChild.delete(effectiveChildId)
+        toolActivityByChild.delete(effectiveChildId)
       }
     }
 
@@ -1778,6 +1820,7 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
       : null
     // 派发期写入供本轮结算遥测，在结算、失败回滚或 dispose 时删除，冷续聊缺失时记 null。
     const effort = turnEffortByChild.get(childId) ?? null
+    const activity = toolActivityByChild.get(childId)
     activeTurns.set(childId, {
       ...binding,
       role: record.role ?? '',
@@ -1790,7 +1833,9 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
       ownsOutputPath: record.ownsOutputPath === true,
       startedAt: now(),
       turnSeq: (record.turnSeq ?? 0) + 1,
-      toolCallCount: 0,
+      toolCallCount: activity?.toolCallCount ?? 0,
+      wroteFiles: activity?.wroteFiles === true,
+      ranCommand: activity?.ranCommand === true,
       requestedReasoningEffort: effort?.requestedReasoningEffort ?? null,
       effectiveReasoningEffort: effort?.effectiveReasoningEffort ?? null,
     })
@@ -1835,6 +1880,7 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
       handleNames.delete(childId)
       handleBindings.delete(childId)
       turnEffortByChild.delete(childId)
+      toolActivityByChild.delete(childId)
       // The first signal owns the terminal status write; the late signal must
       // neither overwrite it nor drop the audit verdict computed here.
       if (outcome === null) return
@@ -1845,6 +1891,8 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
           ? record.parentSessionId
           : null
         const violation = outcome.writeSetViolation ?? null
+        const attachVerificationMissing = (record.status === 'active' ? finalStatus === 'completed' : record.status === 'completed')
+          && outcome.verificationMissing === true
         if (record.status === 'active') {
           await getStore().updateSubagentStatus(childId, finalStatus, {
             ...(stopReason && stopReason !== 'completed' ? { stopReason } : {}),
@@ -1852,13 +1900,23 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
             ...(finalStatus === 'failed' && detail.failureKind ? { failureKind: detail.failureKind } : {}),
             ...(finalStatus === 'failed' ? transientRetryAfterField(detail) : {}),
             ...(violation ? { writeSetViolation: violation } : {}),
+            ...(attachVerificationMissing ? { verificationMissing: true } : {}),
             ...(outcome.ownsOutputPath ? { ownsOutputPath: true } : {}),
             ...(outcome.turnSeq ? { turnSeq: outcome.turnSeq } : {}),
           })
-        } else if (violation) {
+          if (attachVerificationMissing && outcome.verificationNotice) {
+            enqueueVerificationNotice(parentSessionId, outcome.verificationNotice)
+          }
+        } else if (violation || attachVerificationMissing) {
           // The other settlement signal already persisted the terminal status:
-          // attach this turn's violation without rewriting that status.
-          await getStore().updateSubagentStatus(childId, record.status, { writeSetViolation: violation })
+          // attach this turn's violation/verification flag without rewriting that status.
+          const patch = {}
+          if (violation) patch.writeSetViolation = violation
+          if (attachVerificationMissing) patch.verificationMissing = true
+          await getStore().updateSubagentStatus(childId, record.status, patch)
+          if (attachVerificationMissing && outcome.verificationNotice) {
+            enqueueVerificationNotice(parentSessionId, outcome.verificationNotice)
+          }
         }
         // Terminal status + audit verdict are persisted now, so a read-time
         // snapshot can project `completed` / `writeSetViolation`; a failed
@@ -1977,6 +2035,17 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
     return queue.map(formatWriteSetViolationNotice).join('\n')
   }
 
+  const hasPendingVerificationNotices = parentSessionId => (
+    (pendingVerificationNotices.get(parentSessionId)?.length ?? 0) > 0
+  )
+
+  const drainVerificationNoticeText = parentSessionId => {
+    const queue = pendingVerificationNotices.get(parentSessionId)
+    if (!queue || queue.length === 0) return ''
+    pendingVerificationNotices.delete(parentSessionId)
+    return queue.map(formatVerificationNotice).join('\n')
+  }
+
   const hasPendingDesignOutputNotices = parentSessionId => (
     (pendingDesignOutputNotices.get(parentSessionId)?.length ?? 0) > 0
   )
@@ -1993,12 +2062,13 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
     const out = []
     for (const [childId, turn] of activeTurns) {
       if (handleParents.get(childId) !== parentSessionId) continue
+      const activity = toolActivityByChild.get(childId)
       out.push({
         childId,
         name: handleNames.get(childId) ?? childId,
         role: turn.role ?? '',
         elapsedSec: Math.max(0, Math.round((currentMs - turn.startedAt) / 1000)),
-        toolCallCount: turn.toolCallCount ?? 0,
+        toolCallCount: Math.max(turn.toolCallCount ?? 0, activity?.toolCallCount ?? 0),
       })
     }
     return out
@@ -2052,6 +2122,7 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
 
   const dispose = () => {
     turnEffortByChild.clear()
+    toolActivityByChild.clear()
     settlingByChild.clear()
     const allWaiters = []
     for (const waiters of dshSettleWaiters.values()) {
@@ -2078,6 +2149,8 @@ export function createDshSubagentProvider({ ctx, getStore, getHandles, getEasyDe
     drainEmptyReplyNoticeText,
     hasPendingWriteSetNotices,
     drainWriteSetNoticeText,
+    hasPendingVerificationNotices,
+    drainVerificationNoticeText,
     hasPendingDesignOutputNotices,
     drainDesignOutputNoticeText,
     activeSummaries,

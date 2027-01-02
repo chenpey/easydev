@@ -430,6 +430,7 @@ export function createStateStore(ctx, options = {}) {
           if (!Object.hasOwn(extra, 'failureKind')) delete record.failureKind
           if (!Object.hasOwn(extra, 'retryAfterMs')) delete record.retryAfterMs
           if (!Object.hasOwn(extra, 'writeSetViolation')) delete record.writeSetViolation
+          if (!Object.hasOwn(extra, 'verificationMissing')) delete record.verificationMissing
         }
         // The recovery budget (`empty_reply`, `provider_transient`, and
         // `host_error` share the `emptyReplyRecoveries` counter with per-kind

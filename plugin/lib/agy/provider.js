@@ -47,8 +47,6 @@ const EMPTY_OUTPUT_WARNINGS = Object.freeze({
 })
 const STRUCTURED_SHAPE_ROLES = new Set(['design', 'review', 'designReview', 'standaloneReview'])
 const TERMINAL_TOOL_CALL_STATUSES = new Set(['completed', 'failed', 'cancelled', 'canceled', 'error', 'denied'])
-const INCOMPLETE_DEV_VERIFICATION_RE = /(?:正在运行|正在执行|正在测试|running\s+\d*\s*(?:target\s+)?(?:test|verification)s?|in\s+progress|运行中)[^\n。！？!?]{0,80}[…\.\s]*$/iu
-const COMPLETED_DEV_VERIFICATION_RE = /(?:已通过|全部通过|测试通过|验证通过|已完成|已结束|通过\s*\d+|passed|succeeded|all\s+pass|completed|finished|0\s+fail)/iu
 const ROLE_SLUGS = Object.freeze({
   designReview: 'design-review',
   standaloneReview: 'standalone-review',
@@ -618,24 +616,6 @@ export function createAgyProvider(options = {}) {
     if (handle.mode === 'design' && handle.status === 'completed') pending.nextRequiredStep = 'delegate_review(stage:"design")'
     else if (handle.mode === 'dev') pending.nextRequiredStep = 'delegate_review(stage:"dev")'
 
-    // Unverified dev settlement guard: if a dev shard edited/deleted files
-    // without running any command (`execute === 0`), or ended mid-sentence
-    // claiming tests are still running, flag `verificationMissing` so todo
-    // auto-complete will not silently mark the item `done`.
-    if (handle.role === 'dev' && handle.status === 'completed') {
-      const counts = pending.toolKindCounts ?? {}
-      const wroteFiles = (counts.edit ?? 0) + (counts.delete ?? 0) + (counts.move ?? 0) > 0
-      const ranCommand = (counts.execute ?? 0) > 0
-      const tailText = typeof pending.text === 'string' ? pending.text.slice(-300).trim() : ''
-      const incompleteMatch = tailText !== '' ? INCOMPLETE_DEV_VERIFICATION_RE.exec(tailText) : null
-      const incompleteClaim = incompleteMatch !== null && !COMPLETED_DEV_VERIFICATION_RE.test(incompleteMatch[0])
-      if ((wroteFiles && !ranCommand) || incompleteClaim) {
-        pending.verificationMissing = true
-        const warn = 'AGY_VERIFICATION_MISSING: dev 分片完成改动但未检测到命令验证（或收尾呈未完成测试状态），已阻断自动标 done，请由主代理补跑验证后再关闭任务。'
-        if (!pending.warnings.includes(warn)) pending.warnings.push(warn)
-      }
-    }
-
     // Release the child process once all payload fields are computed, unless
     // deferred to allow a graceful `session/cancel` window before forceKill.
     if (!deferDispose) disposeClient(handle.client)
@@ -716,6 +696,7 @@ export function createAgyProvider(options = {}) {
           const hookPatch = await onBeforeSettle(handle, pending)
           if (hookPatch && typeof hookPatch === 'object') {
             if (hookPatch.writeSetViolation) pending.writeSetViolation = hookPatch.writeSetViolation
+            if (hookPatch.verificationMissing === true) pending.verificationMissing = true
             if (hookPatch.suppressNextRequiredStep === true) delete pending.nextRequiredStep
             if (hookPatch.ownsOutputPath === true) handle.ownsOutputPath = true
             if (typeof hookPatch.specApprovalOutcome === 'string') handle.specApprovalOutcome = hookPatch.specApprovalOutcome
@@ -763,6 +744,11 @@ export function createAgyProvider(options = {}) {
             }
           }
         }
+      } catch (error) {
+        const message = safeText(`结算前置钩子失败：${error instanceof Error ? error.message : String(error)}`)
+        if (Array.isArray(pending.warnings) && !pending.warnings.includes(message)) pending.warnings.push(message)
+      }
+      try {
         await store?.updateAgyRun?.(handle.runId, buildStorePatch())
       } catch (error) {
         const message = safeText(`更新运行存储失败：${error instanceof Error ? error.message : String(error)}`)
