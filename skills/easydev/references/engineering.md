@@ -9,7 +9,7 @@
 - 修**违约源头**（共享源头失守改源头并核对称分支；调用方违约改调用方，不下沉补丁）；互斥解读走 [clarify](clarify.md#选项式澄清)；简化留痕遵 `AGENTS.md` §5（`shortcut:`）。陌生非平凡功能可借鉴许可明确同类思路，不复制不明代码。
 - **单次边界校验（Parse, don't validate）**：仅在外部信任边界入口（CLI、HTTP/RPC、Tool Schema、磁盘/环境变量读取）解析并归一化一次；下游内部模块直接依赖不变量，严禁层层叠加重复类型/空值守卫或兜底分支。
 - 提前返回、少 else、优先不可变；禁 `any`、无理断言与空 catch；仅本层需恢复/转换时 `try/catch`；同步不强异步；禁循环依赖；注释只写原因/取舍，禁 `TODO` 掩缺口。准备新增共享函数/模块且不熟悉目录时，可跑 `node <easydev>/guards/codebase-map.mjs </dev/null`（`<easydev>` 指 `@local/easydev` 包的安装根目录）查既有导出；单点局部改动免跑。
-- **长输出克制（U2，主/子代理同口径）**：遵 `AGENTS.md` §2 宽输出纪律；`git diff` 先 `--stat`/`--name-only` 再定向读 hunk，设计稿只读《冻结施工规格》与 `change_manifest`，测试 diff 交审查者、主代理抽查关键断言。
+- **长输出克制（U2，主/子代理同口径）**：遵 `AGENTS.md` §2 宽输出纪律；`git diff` 先 `--stat`/`--name-only` 再对越界文件、条件放行锚点或跨片冲突点定向读 hunk，不通读全量 diff；设计稿只读《冻结施工规格》与 `change_manifest`，测试 diff 交审查者。
 
 ## 测试硬约束与选择
 

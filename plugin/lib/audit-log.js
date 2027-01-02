@@ -297,6 +297,7 @@ function sanitizeToolIoEvent(raw, nowMs) {
     ...(typeof raw?.isRepeatRead === 'boolean' ? { isRepeatRead: raw.isRepeatRead } : {}),
     ...(commandSummary !== null ? { commandSummary } : {}),
     ...(raw?.largeOutput === true ? { largeOutput: true } : {}),
+    ...(raw?.hasGitDiff === true ? { hasGitDiff: true } : {}),
   }
 }
 

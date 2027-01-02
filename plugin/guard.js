@@ -63,8 +63,9 @@ export function classifyBashCommand(command) {
   }
   const trimmed = command.trim()
   const isSimpleCommand = trimmed !== '' && !/(&&|\|\||[;|`\n]|\$\()/u.test(trimmed)
-  // Strip leading simple ENV=VAL assignments to inspect primary command.
-  const primary = trimmed.replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=[^\s]+\s+)+/u, '')
+  // Strip leading `cd <dir> &&` hops and simple ENV=VAL assignments to inspect primary command.
+  const withoutCd = trimmed.replace(/^(?:cd\s+(?:'[^']*'|"[^"]*"|\S+)\s*&&\s*)+/u, '')
+  const primary = withoutCd.replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=[^\s]+\s+)+/u, '')
   let commandClass = 'other'
   if (/^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test\b|^(?:pytest|python3?\s+-m\s+(?:pytest|unittest)|vitest|jest|mocha|node\s+--test|go\s+test|cargo\s+test|rspec)\b/u.test(primary)) {
     commandClass = 'test'
@@ -78,6 +79,11 @@ export function classifyBashCommand(command) {
     commandClass = 'probe'
   }
   return { commandClass, isSimpleCommand, classifierVersion: 'v1_simple' }
+}
+
+export function hasGitDiffCommand(command) {
+  if (typeof command !== 'string' || command.trim() === '') return false
+  return /(?:^|[;&|(\n]\s*)(?:[A-Za-z_][A-Za-z0-9_]*=[^\s]+\s+)*git(?:\s+(?:-(?:C|c)\s+(?:'[^']*'|"[^"]*"|\S+)|--?[A-Za-z0-9_-]+(?:=(?:'[^']*'|"[^"]*"|\S+))?))*\s+(?:diff|show)\b/u.test(command)
 }
 
 function measureChars(val) {
@@ -422,6 +428,7 @@ export function apply(ctx, config = {}, internals = {}) {
         if (SHELL_TOOLS.has(tool)) {
           const cmd = typeof args.command === 'string' ? args.command : (typeof args.cmd === 'string' ? args.cmd : '')
           Object.assign(extra, classifyBashCommand(cmd))
+          if (hasGitDiffCommand(cmd)) extra.hasGitDiff = true
           const commandSummary = commandSummaryOf(cmd, pack)
           if (commandSummary !== null) extra.commandSummary = commandSummary
           const exitCode = Number.isInteger(sanitized?.value?.exitCode)

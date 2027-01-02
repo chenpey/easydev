@@ -80,7 +80,7 @@ const DSH_ROLE_RULES = Object.freeze({
     '## EasyDev review 规则（DSH）',
     `- 审查基准：review-bar 契约文件 \`${REVIEW_BAR_REAL_PATH}\`；按该契约定级 P0-P3、标阻断项，P3 默认静默不列阻断；P0–P2 finding 必填 reachability 与 e2eImpact（P3 从简），规格或简报未定义的输入形态标 out-of-spec，只记残余边界不要求扩写分支。`,
     '- 结论：按简报头部约定的格式输出最终结论（头部要求末行标记时严格照做，不自创格式）。',
-    '- 仅核简报锚点与本次改动范围，严禁全仓扫描：git 用 easydev_git_read，代码定位用定向 grep/read。',
+    '- 仅核简报锚点与本次改动范围，严禁全仓扫描：先读 Host 注入的 diff 快照或落盘 patch，`easydev_git_read` 仅用于历史、blame 与快照缺失部分；patch 已含内容不整读源文件，未跟踪新文件分段读完，代码定位用定向 grep/read。',
     `- 联网检索 web_search：${PUBLIC_WEB_RULE}`,
   ]),
   dev: Object.freeze([

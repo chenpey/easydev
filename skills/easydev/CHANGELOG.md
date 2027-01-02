@@ -2,6 +2,21 @@
 
 版本变更记录。最近一次更新见 [README](README.md)。
 
+## 0.58.2 更新说明（2027-01-02）
+
+按小版本（修订）升级：`@local/easydev` 0.58.1→0.58.2。收口主代理波间大 diff 与 DSH 审查子代理重复拉 diff/整读测试文件的规则冲突，并补齐 `tool_io` 对前导 `cd … &&` 分类与 `git diff`/`git show` 的遥测标记；暂缓 Host 侧大 diff 落盘替换，待实测 3 个 `full` 会话后再评估。无配置 schema、工具 schema 或 `client/` 产物变更。
+
+- **规则与提示词收口（`rules/base.md` → `rules/AGENTS.md`、`skills/easydev/references/engineering.md`、`skills/easydev/references/review.md`、`plugin/lib/role-prompt.js`）**：
+  - `base.md` §2（同步 `npm run compose-rules` → `rules/AGENTS.md`）与 `engineering.md`（U2）：主代理停写后先看 `git diff --stat` 与测试退出码；仅对越界文件、条件放行锚点、跨片冲突点定向读 hunk，不通读全量 diff。
+  - `review.md`（单次合并终审）：终审 brief 改为以 Host 自动注入的脱敏 diff 快照为准，仅缺失、`degraded` 或 `truncated` 时手工落盘传入，消除与 `roles.md` 的口径冲突。
+  - `plugin/lib/role-prompt.js`（DSH `review` 规则）：明确先读 Host 注入的 diff 快照或落盘 patch，`easydev_git_read` 仅用于历史、blame 与快照缺失部分；patch 已含内容不整读源文件，未跟踪新文件分段读完。
+- **遥测修复（`plugin/guard.js`、`plugin/lib/audit-log.js`）**：
+  - `classifyBashCommand` 在分类主命令前剥离可选的前导 `cd <dir> &&`（兼容单/双引号与连续跳转），保持既有 `isSimpleCommand` 与 `classifierVersion: 'v1_simple'` 契约不变。
+  - 新增纯函数 `hasGitDiffCommand`，在 `tools/execute` 检测命令任意位置是否执行 `git ... diff` 或 `git ... show`（不误报字符串参数），命中时向 `tool_io` 写入 `hasGitDiff: true`（`audit-log.js` `sanitizeToolIoEvent` 白名单同步放行），配合既有 `modelChars` 与 `largeOutput` 观测大 diff 读入。
+- **测试**：新增 `tests/diff-telemetry.test.mjs`（4 用例，覆盖 `cd &&` 分类、`hasGitDiffCommand` 正反例、`guard` + `audit-log` E2E 写入与 DSH review 提示词口径）。
+- **文档 / 版本**：`README.md`、`SpecDesign.md`（`0.58.2` / `v0.58.2`）、`package.json`、`package-lock.json`（顶层与 `packages[""]`）0.58.1→0.58.2。
+- **验证（执行目录 `/Users/chenpey/workspace/easydev`）**：`node scripts/compose-rules.mjs --check` 退出码 0；`npm test` 退出码 0、**813/813**。
+
 ## 0.58.1 更新说明（2027-01-02）
 
 按小版本（修订）升级：`@local/easydev` 0.58.0→0.58.1。收敛 `full` / `normal` 流程中主代理派发前的调研边界，消除主代理长时间单步深挖源码与单主题冗余 `scout` 重复读的问题；纯规则与文档口径调整，无运行时代码、配置 schema、工具 schema 或 `client/` 产物变更。
