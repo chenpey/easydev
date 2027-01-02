@@ -2,6 +2,17 @@
 
 版本变更记录。最近一次更新见 [README](README.md)。
 
+## 0.58.1 更新说明（2027-01-02）
+
+按小版本（修订）升级：`@local/easydev` 0.58.0→0.58.1。收敛 `full` / `normal` 流程中主代理派发前的调研边界，消除主代理长时间单步深挖源码与单主题冗余 `scout` 重复读的问题；纯规则与文档口径调整，无运行时代码、配置 schema、工具 schema 或 `client/` 产物变更。
+
+- **编排规则收口（`skills/easydev/references/full.md`、`rules/base.md` → `rules/AGENTS.md`、`skills/easydev/references/triage.md`）**：
+  - `full.md` A2：将派发前动作从“主代理跑只读度量写实测事实包”改为“主代理只做快速定界（查清目标、验收、范围、入口路径与基线即停手派发；已有方案文档只核基线与关键前提，不逐行复查）”，调用链、测试断言锚点与字节预算由 `designer` 自行实测并在设计稿附来源、禁估算（主代理仍靠 A3 预检兜底）；明确单主题或入口已明时跳过 `delegate_scout` 直派 `delegate_design`，仅 `Q≥2` 跨陌生独立子系统摸底时并发派 `scout`。
+  - `base.md` §1（同步 `npm run compose-rules` → `rules/AGENTS.md`）：在“写前盘清范围”补注走委派流程时，细粒度调用方、测试与文档盘点随委派下放给设计/开发子代理，主代理只核入口边界与基线。
+  - `triage.md` 分流判定：明确分流只需取定档所需的最小入口证据，走委派时不在分流阶段通读源码，调用方与测试细节交由设计/开发子代理核实。
+- **文档 / 版本**：`README.md`、`SpecDesign.md`（`0.58.1` / `v0.58.1`）、`package.json`、`package-lock.json`（顶层与 `packages[""]`）0.58.0→0.58.1。
+- **验证（执行目录 `/Users/chenpey/workspace/easydev`）**：`node scripts/compose-rules.mjs --check` 退出码 0；`npm test` 退出码 0、**809/809**（含 `tests/doc-guards.test.mjs` 链接与字节预算校验，无超限告警）。
+
 ## 0.58.0 更新说明（2027-01-02）
 
 按中版本升级：`@local/easydev` 0.57.5→0.58.0。落地 `OPTIMIZATION_PLAN.md` 的 Stage 1 + Stage 2（DSH/`agy` 双通道 dev 未验证防线与设计落盘收口），并按其验收结论修复 4 项残余风险（DSH 工具活动与 `activeTurns` 建表时序解耦、`agy` 前置结算钩子异常隔离仍终态落库、共享 `todoId` 并行未验证 dev 分片不再被最新已验证分片掩盖、设计稿计量与写盘统一 CRLF→LF 口径）。新增 2 个共享模块（`plugin/lib/dev-verification.js`、`plugin/lib/design-settlement.js`）、1 条非阻断 `[easydev_verification]` 通知与 2 个 DSH provider 导出（`hasPendingVerificationNotices` / `drainVerificationNoticeText`），属向后兼容的行为契约增强（自动完成更保守、双通道设计落盘单一编排、CRLF 字节口径统一、`agy` 钩子异常不再阻断终态落库），故按**中版本（minor）**发布；无配置 schema、存储 schema、工具 JSON schema、RPC 载荷、`client/` 产物或依赖变更，`easydev_todo`/`delegate_*` 既有入参形状不变；Stage 3/4 按方案「无明确触发不动」列为 non_goal 未实施。
